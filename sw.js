@@ -1,4 +1,4 @@
-const CACHE_NAME = 'health-tracker-pwa-v5';
+const CACHE_NAME = 'health-tracker-pwa-v8';
 const APP_SHELL = [
   './',
   './index.html',

@@ -2,13 +2,13 @@
   "id": "./",
   "name": "Health Tracker",
   "short_name": "Health Tracker",
-  "description": "Mobile-first nutrition, micronutrient gap & weight loss tracker synced with Google Sheets and Apple Health.",
+  "description": "Mobile-first nutrition, micronutrient gap & weight tracker synced with Google Sheets and Apple Health.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#0F172A",
-  "theme_color": "#0F172A",
+  "background_color": "#F4F6FA",
+  "theme_color": "#F4F6FA",
   "icons": [
     {
       "src": "./icon-192.png",
