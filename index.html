@@ -1,0 +1,2376 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Health Tracker</title>
+
+  <!-- PWA Manifest & iOS Standalone Meta Tags -->
+  <link rel="manifest" href="./manifest.json" />
+  <meta name="theme-color" content="#0F172A" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Health Tracker" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./icon-180.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
+
+  <style>
+    :root {
+      --bg: #0F172A;
+      --card: #1E293B;
+      --card-2: #263348;
+      --border: #334155;
+      --text: #F8FAFC;
+      --muted: #94A3B8;
+      --sub: #CBD5E1;
+      --green: #34D399;
+      --green-dark: #059669;
+      --blue: #38BDF8;
+      --blue-dark: #2563EB;
+      --amber: #FBBF24;
+      --amber-dark: #D97706;
+      --red: #F87171;
+      --health-1: #FF2D55;
+      --health-2: #FF375F;
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    html, body {
+      margin: 0; padding: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+      overscroll-behavior-y: none;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .app-shell {
+      max-width: 540px;
+      margin: 0 auto;
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Sticky iOS Header */
+    .header {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      background: rgba(15, 23, 42, 0.92);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border-bottom: 1px solid var(--border);
+      padding: calc(12px + var(--safe-top)) 16px 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .h-title { font-size: 18px; font-weight: 800; letter-spacing: -0.02em; margin: 0; }
+    .h-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+    .h-right { display: flex; flex-direction: column; align-items: flex-end; gap: 5px; }
+
+    .pill {
+      border: none; border-radius: 999px; padding: 5px 11px;
+      font-size: 12px; font-weight: 700; color: #FFF; cursor: pointer;
+    }
+    .pill-egg { background: var(--amber-dark); }
+    .pill-veg { background: var(--green-dark); }
+
+    .sync-chip {
+      display: inline-flex; align-items: center; gap: 5px;
+      font-size: 11px; color: var(--muted); font-weight: 600;
+    }
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); display: inline-block; }
+    .dot.ok { background: var(--green); }
+    .dot.busy { background: var(--amber); animation: pulse 1s infinite; }
+    .dot.err { background: var(--red); }
+
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+
+    /* Main Scroll Area */
+    .main {
+      flex: 1;
+      padding: 14px 14px calc(92px + var(--safe-bottom));
+    }
+
+    .view { display: none; }
+    .view.active { display: block; }
+
+    /* Cards */
+    .card {
+      background: var(--card);
+      border: 1px solid rgba(51, 65, 85, 0.7);
+      border-radius: 16px;
+      padding: 14px;
+      margin-bottom: 14px;
+    }
+
+    .card-head {
+      display: flex; justify-content: space-between; align-items: center;
+      margin-bottom: 12px; gap: 8px;
+    }
+    .card-title { font-size: 14px; font-weight: 800; letter-spacing: 0.01em; margin: 0; color: var(--text); }
+    .card-sub { font-size: 11px; color: var(--muted); }
+
+    /* Top KPI Strip */
+    .kpi-grid {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;
+      margin-bottom: 12px;
+    }
+    .kpi {
+      background: var(--bg); border: 1px solid var(--border);
+      border-radius: 12px; padding: 10px 8px; text-align: center;
+    }
+    .kpi-val { font-size: 16px; font-weight: 800; }
+    .kpi-lbl { font-size: 10px; color: var(--muted); margin-top: 2px; text-transform: uppercase; letter-spacing: 0.04em; }
+
+    /* Apple Health 1-Tap Button */
+    .health-bar {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      background: linear-gradient(135deg, rgba(255,45,85,0.14), rgba(255,55,95,0.06));
+      border: 1px solid rgba(255,45,85,0.35);
+      border-radius: 14px; padding: 10px 12px; margin-bottom: 14px;
+    }
+    .health-info { font-size: 12px; color: var(--sub); line-height: 1.35; }
+    .health-info strong { color: #FFF; display: block; font-size: 13px; }
+    .btn-health {
+      display: inline-flex; align-items: center; gap: 6px;
+      background: linear-gradient(135deg, var(--health-1), var(--health-2));
+      color: #FFF; border: none; border-radius: 11px;
+      padding: 9px 13px; font-weight: 700; font-size: 12px;
+      cursor: pointer; white-space: nowrap;
+      box-shadow: 0 4px 12px rgba(255, 45, 85, 0.32);
+    }
+    .btn-health:active { transform: scale(0.97); }
+
+    /* Progress Bars */
+    .bar-block { margin-bottom: 12px; }
+    .bar-block:last-child { margin-bottom: 0; }
+    .bar-top {
+      display: flex; justify-content: space-between; align-items: center;
+      margin-bottom: 5px; gap: 8px;
+    }
+    .bar-lbl { font-size: 13px; font-weight: 600; color: #E2E8F0; }
+    .bar-val { font-size: 12px; font-weight: 700; white-space: nowrap; }
+    .track { height: 8px; background: var(--bg); border-radius: 999px; overflow: hidden; }
+    .fill { height: 100%; border-radius: 999px; transition: width 0.25s ease; }
+
+    .ratio-row {
+      display: flex; justify-content: space-between; align-items: center;
+      margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border);
+      font-size: 12px;
+    }
+
+    .fix-btn {
+      background: #0F172A; border: 1px solid #38BDF8; color: var(--blue);
+      border-radius: 8px; padding: 3px 8px; font-size: 11px; font-weight: 700;
+      cursor: pointer; white-space: nowrap;
+    }
+    .fix-btn:active { background: rgba(56,189,248,0.18); }
+
+    /* Logged Meals & Staples Rows */
+    .row {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 10px 0; border-bottom: 1px solid rgba(51,65,85,0.7);
+    }
+    .row:last-child { border-bottom: none; padding-bottom: 2px; }
+    .row-main { flex: 1; min-width: 0; }
+    .row-title { font-size: 13.5px; font-weight: 600; color: #F1F5F9; word-break: break-word; }
+    .row-meta { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+
+    .btn-del {
+      background: rgba(248,113,113,0.14); color: var(--red); border: none;
+      width: 30px; height: 30px; border-radius: 9px; font-size: 18px;
+      font-weight: 700; cursor: pointer; flex-shrink: 0;
+    }
+    .btn-add {
+      background: var(--blue); color: #0F172A; border: none;
+      border-radius: 9px; padding: 7px 11px; font-size: 12px; font-weight: 800;
+      cursor: pointer; flex-shrink: 0;
+    }
+    .btn-add:active { transform: scale(0.96); }
+
+    /* Multiplier Segmented Control */
+    .seg {
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px;
+      background: var(--bg); padding: 4px; border-radius: 12px; margin-bottom: 12px;
+    }
+    .seg button {
+      border: none; background: transparent; color: var(--muted);
+      padding: 8px 4px; border-radius: 9px; font-size: 13px; font-weight: 700; cursor: pointer;
+    }
+    .seg button.active { background: var(--blue-dark); color: #FFF; }
+
+    /* Action Buttons */
+    .btn-primary {
+      width: 100%; border: none; border-radius: 14px; padding: 14px;
+      background: linear-gradient(135deg, #10B981, #059669);
+      color: #022C22; font-size: 15px; font-weight: 800; cursor: pointer;
+      box-shadow: 0 6px 16px rgba(16,185,129,0.28);
+    }
+    .btn-primary:active { transform: scale(0.985); }
+
+    .btn-sec {
+      border: 1px solid var(--border); background: var(--card-2); color: #FFF;
+      border-radius: 11px; padding: 10px 12px; font-size: 13px; font-weight: 700; cursor: pointer;
+    }
+    .btn-blue { background: var(--blue-dark); border-color: var(--blue-dark); }
+
+    /* Inputs */
+    label.lbl { display: block; font-size: 12px; color: var(--sub); margin: 10px 0 4px; font-weight: 600; }
+    input[type="text"], input[type="number"], input[type="url"], select {
+      width: 100%; background: var(--bg); color: var(--text);
+      border: 1px solid var(--border); border-radius: 11px;
+      padding: 11px 12px; font-size: 15px; outline: none;
+    }
+    input:focus { border-color: var(--blue); }
+
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+
+    /* Badges */
+    .badge {
+      display: inline-block; padding: 2px 7px; border-radius: 6px;
+      font-size: 10px; font-weight: 800; letter-spacing: 0.03em;
+    }
+    .b-pass { background: rgba(52,211,153,0.16); color: var(--green); }
+    .b-warn { background: rgba(251,191,36,0.16); color: var(--amber); }
+    .b-over { background: rgba(248,113,113,0.16); color: var(--red); }
+
+    /* Bottom iOS Tab Bar */
+    .tabbar {
+      position: fixed; bottom: 0; left: 0; right: 0; z-index: 40;
+      background: rgba(15, 23, 42, 0.94);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border-top: 1px solid var(--border);
+      padding: 8px 8px calc(8px + var(--safe-bottom));
+    }
+    .tabbar-inner {
+      max-width: 540px; margin: 0 auto;
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px;
+    }
+    .tab-btn {
+      border: none; background: transparent; color: var(--muted);
+      display: flex; flex-direction: column; align-items: center; gap: 3px;
+      padding: 6px 4px; border-radius: 10px; font-size: 11px; font-weight: 700; cursor: pointer;
+    }
+    .tab-btn span.ico { font-size: 18px; line-height: 1; }
+    .tab-btn.active { color: var(--blue); background: rgba(56,189,248,0.1); }
+
+    /* Modal Sheet */
+    .modal-bg {
+      position: fixed; inset: 0; z-index: 60;
+      background: rgba(0,0,0,0.72);
+      display: none; align-items: flex-end; justify-content: center;
+    }
+    .modal-bg.open { display: flex; }
+    .modal {
+      width: 100%; max-width: 540px;
+      background: var(--card);
+      border-top-left-radius: 22px; border-top-right-radius: 22px;
+      border-top: 1px solid var(--border);
+      padding: 18px 16px calc(20px + var(--safe-bottom));
+      max-height: 90dvh; overflow-y: auto;
+    }
+
+    /* Toast */
+    .toast {
+      position: fixed; top: calc(14px + var(--safe-top)); left: 50%;
+      transform: translateX(-50%) translateY(-80px);
+      background: #0F172A; color: #FFF; border: 1px solid var(--green);
+      padding: 10px 16px; border-radius: 999px; font-size: 13px; font-weight: 700;
+      z-index: 80; transition: transform 0.25s ease; white-space: nowrap;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.45);
+    }
+    .toast.show { transform: translateX(-50%) translateY(0); }
+  
+    /* Interactive Dual Circular Progress Ring Hero */
+    .ring-card {
+      background: radial-gradient(circle at 50% 35%, #162238 0%, #0F172A 78%);
+      border: 1px solid rgba(56, 189, 248, 0.22);
+      border-radius: 20px;
+      padding: 16px 14px 14px;
+      margin-bottom: 14px;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+    }
+    .ring-wrap {
+      position: relative;
+      width: 236px;
+      height: 236px;
+      margin: 4px auto 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      user-select: none;
+    }
+    .ring-svg {
+      width: 236px;
+      height: 236px;
+      transform: rotate(-90deg);
+      overflow: visible;
+    }
+    .ring-track {
+      fill: none;
+      stroke: rgba(148, 163, 184, 0.14);
+    }
+    .ring-arc {
+      fill: none;
+      stroke-linecap: round;
+      transition: stroke-dashoffset 0.55s cubic-bezier(0.22, 1, 0.36, 1), stroke 0.25s ease, opacity 0.2s ease, stroke-width 0.2s ease;
+      cursor: pointer;
+    }
+    .ring-arc.dimmed { opacity: 0.32; }
+    .ring-center {
+      position: absolute;
+      inset: 48px;
+      border-radius: 50%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      cursor: pointer;
+      padding: 8px;
+    }
+    .ring-mode-lbl {
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 2px;
+    }
+    .ring-big {
+      font-size: 28px;
+      font-weight: 900;
+      line-height: 1.05;
+      letter-spacing: -0.03em;
+      color: #F8FAFC;
+    }
+    .ring-sub {
+      font-size: 11.5px;
+      color: var(--sub);
+      margin-top: 3px;
+      font-weight: 600;
+    }
+    .ring-hint {
+      font-size: 10px;
+      color: var(--blue);
+      margin-top: 5px;
+      font-weight: 700;
+    }
+    .ring-legend {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .ring-pill {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(30, 41, 59, 0.85);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 9px 10px;
+      cursor: pointer;
+      text-align: left;
+      color: var(--text);
+      transition: border-color 0.2s ease, background 0.2s ease;
+    }
+    .ring-pill.active-cal {
+      border-color: #10B981;
+      background: rgba(16, 185, 129, 0.14);
+    }
+    .ring-pill.active-steps {
+      border-color: #38BDF8;
+      background: rgba(56, 189, 248, 0.14);
+    }
+    .ring-swatch {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+    .ring-pill-title { font-size: 11px; color: var(--muted); font-weight: 700; }
+    .ring-pill-val { font-size: 13px; font-weight: 800; color: #F8FAFC; margin-top: 1px; }
+    .ring-quick-actions {
+      display: flex;
+      gap: 8px;
+    }
+    .ring-qbtn {
+      flex: 1;
+      border: 1px solid var(--border);
+      background: rgba(15, 23, 42, 0.85);
+      color: #E2E8F0;
+      border-radius: 10px;
+      padding: 8px 6px;
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+      text-align: center;
+    }
+    .ring-qbtn:active { transform: scale(0.97); }
+
+  
+    @keyframes ringOverPulse {
+      0%, 100% { opacity: 1; filter: drop-shadow(0 0 8px rgba(239, 68, 68, 0.85)); }
+      50% { opacity: 0.72; filter: drop-shadow(0 0 14px rgba(239, 68, 68, 1)); }
+    }
+    .ring-arc.over-pulse {
+      animation: ringOverPulse 1.6s ease-in-out infinite;
+    }
+    .ring-emblem-bg {
+      position: absolute;
+      width: 68px;
+      height: 68px;
+      opacity: 0.13;
+      pointer-events: none;
+    }
+    .step-scale-bar {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      margin: 0 0 10px;
+      padding: 6px 8px;
+      background: rgba(15, 23, 42, 0.75);
+      border: 1px solid rgba(51, 65, 85, 0.65);
+      border-radius: 10px;
+      font-size: 10px;
+      color: var(--muted);
+      justify-content: space-between;
+    }
+    .step-dots {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .sdot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+
+  
+    /* 5-Tab Bottom Bar Adjustment */
+    .tabbar-inner {
+      grid-template-columns: repeat(5, 1fr) !important;
+      gap: 2px !important;
+    }
+    .tab-btn {
+      font-size: 10px !important;
+      padding: 6px 2px !important;
+    }
+
+    /* AI Coach Styles */
+    .coach-banner {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      background: linear-gradient(135deg, rgba(56,189,248,0.16), rgba(16,185,129,0.10));
+      border: 1px solid rgba(56,189,248,0.35);
+      border-radius: 14px; padding: 11px 12px; margin-bottom: 12px;
+    }
+    .coach-chips {
+      display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px;
+    }
+    .chip-btn {
+      background: var(--bg); color: #E2E8F0; border: 1px solid var(--border);
+      border-radius: 999px; padding: 7px 11px; font-size: 11.5px; font-weight: 700;
+      cursor: pointer;
+    }
+    .chip-btn:active { background: rgba(56,189,248,0.18); border-color: var(--blue); }
+
+    .chat-box {
+      display: flex; flex-direction: column; gap: 10px;
+      max-height: 46dvh; overflow-y: auto; padding-right: 2px; margin-bottom: 12px;
+    }
+    .msg {
+      padding: 10px 12px; border-radius: 14px; font-size: 13px; line-height: 1.48;
+      white-space: pre-wrap; word-break: break-word;
+    }
+    .msg-ai {
+      background: var(--bg); border: 1px solid var(--border); color: #F1F5F9;
+      align-self: flex-start; max-width: 95%;
+    }
+    .msg-user {
+      background: var(--blue-dark); color: #FFF;
+      align-self: flex-end; max-width: 86%; font-weight: 600;
+    }
+    .chat-input-row {
+      display: flex; gap: 8px; align-items: center;
+    }
+    .chat-input-row input { flex: 1; }
+    .btn-send {
+      background: linear-gradient(135deg, #38BDF8, #2563EB);
+      color: #FFF; border: none; border-radius: 11px;
+      padding: 11px 14px; font-size: 13px; font-weight: 800; cursor: pointer;
+      white-space: nowrap;
+    }
+
+    /* Grocery & Pantry Styles */
+    .qty-ctrl {
+      display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0;
+    }
+    .qty-btn {
+      width: 28px; height: 28px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--bg); color: #FFF; font-size: 15px; font-weight: 800; cursor: pointer;
+    }
+    .qty-val {
+      min-width: 34px; text-align: center; font-size: 12.5px; font-weight: 800; color: #F8FAFC;
+    }
+    .sub-tabs {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;
+      background: var(--bg); padding: 4px; border-radius: 12px; margin-bottom: 12px;
+    }
+    .sub-tabs button {
+      border: none; background: transparent; color: var(--muted);
+      padding: 8px 4px; border-radius: 9px; font-size: 12px; font-weight: 700; cursor: pointer;
+    }
+    .sub-tabs button.active { background: var(--blue-dark); color: #FFF; }
+
+  </style>
+</head>
+<body>
+  <div id="toast" class="toast">Saved</div>
+
+  <div class="app-shell">
+    <!-- HEADER -->
+    <header class="header">
+      <div>
+        <h1 class="h-title" id="hdrTitle">Day 32 • 75 kg Goal</h1>
+        <div class="h-sub" id="hdrSub">2026-12-31 (Thu) • In Progress • ₹130</div>
+      </div>
+      <div class="h-right">
+        <button id="dayTypeBtn" class="pill pill-egg" onclick="toggleDayType()">Egg Day</button>
+        <div class="sync-chip" onclick="switchTab('sync')">
+          <span id="syncDot" class="dot"></span>
+          <span id="syncTxt">Local Mode</span>
+        </div>
+      </div>
+    </header>
+
+    <main class="main">
+      <!-- ==================== TAB 1: TODAY ==================== -->
+      <section id="view-today" class="view active">
+        <!-- 1-TAP APPLE HEALTH BAR -->
+        <div class="health-bar">
+          <div class="health-info">
+            <strong>Apple Health Bridge</strong>
+            <span id="healthMini">0 steps • 0 kcal active • 83.86 kg</span>
+          </div>
+          <button id="appleHealthSyncBtn" class="btn-health" onclick="triggerAppleHealthSync()">
+            <span>❤️</span>
+            <span id="appleHealthLabel">Sync Health</span>
+          </button>
+        </div>
+
+
+        <!-- INTERACTIVE DUAL CIRCULAR RING (CALORIES + STEPS) -->
+        <div class="ring-card">
+          <div class="ring-wrap">
+            <svg class="ring-svg" viewBox="0 0 220 220" aria-label="Daily Calories and Steps Progress">
+              <defs>
+                <linearGradient id="gradCal" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop id="calStop1" offset="0%" stop-color="#34D399" />
+                  <stop id="calStop2" offset="100%" stop-color="#10B981" />
+                </linearGradient>
+                <linearGradient id="gradSteps" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop id="stepStop1" offset="0%" stop-color="#F87171" />
+                  <stop id="stepStop2" offset="100%" stop-color="#EF4444" />
+                </linearGradient>
+                <filter id="glowRing" x="-25%" y="-25%" width="150%" height="150%">
+                  <feGaussianBlur stdDeviation="3.4" result="blur" />
+                  <feMerge>
+                    <feMergeNode in="blur" />
+                    <feMergeNode in="SourceGraphic" />
+                  </feMerge>
+                </filter>
+              </defs>
+
+              <!-- Outer Ring: Daily Calories (r=92, C=578.05) -->
+              <circle class="ring-track" cx="110" cy="110" r="92" stroke-width="15" />
+              <circle
+                id="arcCal"
+                class="ring-arc"
+                cx="110" cy="110" r="92"
+                stroke="url(#gradCal)"
+                stroke-width="15"
+                stroke-dasharray="578.05"
+                stroke-dashoffset="578.05"
+                filter="url(#glowRing)"
+                onclick="setRingFocus('cal')"
+              />
+
+              <!-- Inner Ring: Steps Taken (r=70, C=439.82) -->
+              <circle class="ring-track" cx="110" cy="110" r="70" stroke-width="13" />
+              <circle
+                id="arcSteps"
+                class="ring-arc"
+                cx="110" cy="110" r="70"
+                stroke="url(#gradSteps)"
+                stroke-width="13"
+                stroke-dasharray="439.82"
+                stroke-dashoffset="439.82"
+                filter="url(#glowRing)"
+                onclick="setRingFocus('steps')"
+              />
+            </svg>
+
+            <div class="ring-center" onclick="cycleRingFocus()">
+              <svg class="ring-emblem-bg" viewBox="0 0 64 64" aria-hidden="true">
+                <path fill="url(#gradCal)" d="M33 6c-1 10-9 14-12 22-3 8 1 18 9 23 1-7 4-13 9-18-3 7-4 13-3 19 10-3 17-12 16-23-1-9-7-15-9-18-1 4-4 7-6 8 1-5-1-10-4-13z"/>
+              </svg>
+              <div class="ring-mode-lbl" id="ringModeLbl">CALORIES LEFT</div>
+              <div class="ring-big" id="ringBigVal">1,224</div>
+              <div class="ring-sub" id="ringSubVal">526 / 1,750 kcal</div>
+              <div class="ring-hint" id="ringHint">Tap ring to switch</div>
+            </div>
+          </div>
+
+          <div class="ring-legend">
+            <button id="pillCal" class="ring-pill active-cal" onclick="setRingFocus('cal')">
+              <span class="ring-swatch" id="swatchCal" style="background:#10B981;box-shadow:0 0 8px #10B981"></span>
+              <div>
+                <div class="ring-pill-title">OUTER • CALORIES</div>
+                <div class="ring-pill-val" id="legendCalVal">526 / 1,750</div>
+              </div>
+            </button>
+            <button id="pillSteps" class="ring-pill" onclick="setRingFocus('steps')">
+              <span class="ring-swatch" id="swatchSteps" style="background:#38BDF8;box-shadow:0 0 8px #38BDF8"></span>
+              <div>
+                <div class="ring-pill-title">INNER • STEPS</div>
+                <div class="ring-pill-val" id="legendStepsVal">0 / 10,000</div>
+              </div>
+            </button>
+          </div>
+
+          <div class="step-scale-bar">
+            <span>Steps Color Scale:</span>
+            <span class="step-dots">
+              <span class="sdot" style="background:#EF4444" title="0-24%"></span>
+              <span class="sdot" style="background:#F97316" title="25-49%"></span>
+              <span class="sdot" style="background:#FACC15" title="50-74%"></span>
+              <span class="sdot" style="background:#38BDF8" title="75-99%"></span>
+              <span class="sdot" style="background:#10B981" title="100%+ Target Hit"></span>
+            </span>
+            <span id="stepStageLbl" style="font-weight:700;color:#EF4444">Starting</span>
+          </div>
+
+          <div class="ring-quick-actions" id="ringQuickActions">
+            <button class="ring-qbtn" onclick="switchTab('add')">➕ Meal</button>
+            <button class="ring-qbtn" onclick="quickAddSteps(1000)">👟 +1k</button>
+            <button class="ring-qbtn" onclick="quickAddSteps(2500)">🏃 +2.5k</button>
+            <button class="ring-qbtn" onclick="promptStepsEdit()">✏️ Edit</button>
+          </div>
+        </div>
+
+        <!-- KPI STRIP -->
+        <div class="kpi-grid">
+          <div class="kpi">
+            <div class="kpi-val" id="kpiRemCal" style="color:var(--green)">1,224</div>
+            <div class="kpi-lbl">Kcal Left</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-val" id="kpiNet" style="color:var(--blue)">-1,645</div>
+            <div class="kpi-lbl">Net Balance</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-val" id="kpiWeight" style="color:#F8FAFC">83.86</div>
+            <div class="kpi-lbl">Weight (kg)</div>
+          </div>
+        </div>
+
+        <!-- LIVE MACROS & CAPS -->
+        <div class="card">
+          <div class="card-head">
+            <h2 class="card-title">Live Macros & Daily Caps</h2>
+            <span class="card-sub" id="carbSummary">Carbs: 58.8 / 180 g</span>
+          </div>
+          <div id="macroBars"></div>
+          <div class="ratio-row">
+            <span style="color:var(--sub)">WHO Na:K Molar Ratio (Target ≤ 1.0)</span>
+            <strong id="nakRatioVal">—</strong>
+          </div>
+        </div>
+
+        <!-- MICRONUTRIENT GAP BARS -->
+        <div class="card">
+          <div class="card-head">
+            <h2 class="card-title">Micronutrient Gap Bars</h2>
+            <span class="card-sub">Tap + Fix to close gap</span>
+          </div>
+          <div id="microBars"></div>
+        </div>
+
+        <!-- LOGGED TODAY -->
+        <div class="card">
+          <div class="card-head">
+            <h2 class="card-title">Logged Today</h2>
+            <button class="fix-btn" onclick="switchTab('add')">+ Add Meal</button>
+          </div>
+          <div id="loggedList"></div>
+        </div>
+
+        <!-- ONE-TAP DAILY CLOSEOUT -->
+        <button class="btn-primary" onclick="openCloseoutModal()">
+          One-Tap Daily Closeout →
+        </button>
+      </section>
+
+      <!-- ==================== TAB 2: QUICK ADD ==================== -->
+      <section id="view-add" class="view">
+        <div class="card">
+          <div class="card-head">
+            <h2 class="card-title">Quick-Add Staple Meals</h2>
+            <button class="fix-btn" onclick="openCustomMealModal()">+ Custom Entry</button>
+          </div>
+          <div class="seg" id="multSeg">
+            <button onclick="setMult(0.5)">0.5x</button>
+            <button class="active" onclick="setMult(1)">1x</button>
+            <button onclick="setMult(1.5)">1.5x</button>
+            <button onclick="setMult(2)">2x</button>
+          </div>
+          <input type="text" id="stapleSearch" placeholder="Search staples (paneer, oats, dal, chilla...)" oninput="renderStaples()" style="margin-bottom:10px" />
+          <div id="stapleList"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2 class="card-title">Add New Reusable Staple</h2>
+          </div>
+          <label class="lbl">Meal / Food Name</label>
+          <input type="text" id="nsName" placeholder="e.g., Soya Chunks Bhurji (50g dry)" />
+          <div class="grid-3">
+            <div><label class="lbl">Kcal</label><input type="number" id="nsCal" placeholder="172" /></div>
+            <div><label class="lbl">Protein (g)</label><input type="number" id="nsP" step="0.1" placeholder="26" /></div>
+            <div><label class="lbl">Carbs (g)</label><input type="number" id="nsC" step="0.1" placeholder="16" /></div>
+          </div>
+          <div class="grid-3">
+            <div><label class="lbl">Fat (g)</label><input type="number" id="nsF" step="0.1" placeholder="0.5" /></div>
+            <div><label class="lbl">Fiber (g)</label><input type="number" id="nsFib" step="0.1" placeholder="6" /></div>
+            <div><label class="lbl">Cost (₹)</label><input type="number" id="nsCost" step="0.5" placeholder="15" /></div>
+          </div>
+          <div class="grid-3">
+            <div><label class="lbl">K (mg)</label><input type="number" id="nsK" placeholder="450" /></div>
+            <div><label class="lbl">Fe (mg)</label><input type="number" id="nsFe" step="0.1" placeholder="4" /></div>
+            <div><label class="lbl">Na (mg)</label><input type="number" id="nsNa" placeholder="180" /></div>
+          </div>
+          <button class="btn-sec btn-blue" style="width:100%;margin-top:12px" onclick="saveNewStaple()">
+            Save to Quick-Add Staples
+          </button>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 3: GROCERY & PRICE TRACKER ==================== -->
+      <section id="view-grocery" class="view">
+        <div class="kpi-grid">
+          <div class="kpi">
+            <div class="kpi-val" id="kpiPantryVal" style="color:var(--green)">₹647</div>
+            <div class="kpi-lbl">Pantry Stock</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-val" id="kpiMonthSpend" style="color:var(--blue)">₹812</div>
+            <div class="kpi-lbl">Logged Spend</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-val" id="kpiLowCount" style="color:var(--amber)">1</div>
+            <div class="kpi-lbl">Low Stock</div>
+          </div>
+        </div>
+
+        <div class="sub-tabs" id="grocerySubTabs">
+          <button class="active" onclick="setGrocerySub('pantry')">📦 Pantry</button>
+          <button onclick="setGrocerySub('buy')">🧾 Log Price</button>
+          <button onclick="setGrocerySub('deals')">🏷️ Price History</button>
+        </div>
+
+        <!-- SUB 1: LIVE PANTRY & AUTO SHOPPING LIST -->
+        <div id="gsub-pantry">
+          <div class="card" id="shoppingListCard" style="border-color:rgba(251,191,36,0.45)">
+            <div class="card-head">
+              <h2 class="card-title">🛒 Auto Shopping List (Low Stock)</h2>
+              <button class="fix-btn" onclick="copyShoppingList()">Copy List</button>
+            </div>
+            <div id="shoppingListBody"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h2 class="card-title">Live Pantry Stock</h2>
+              <button class="fix-btn" onclick="setGrocerySub('buy')">+ Restock / Buy</button>
+            </div>
+            <div id="pantryList"></div>
+          </div>
+        </div>
+
+        <!-- SUB 2: LOG GROCERY PURCHASE & PRICE -->
+        <div id="gsub-buy" style="display:none">
+          <div class="card">
+            <div class="card-head">
+              <h2 class="card-title">Log Grocery Purchase & Update Stock</h2>
+            </div>
+            <label class="lbl">Item Name</label>
+            <input type="text" id="gpItem" list="pantrySuggestions" placeholder="e.g., Milky Mist HP Paneer (200g)" />
+            <datalist id="pantrySuggestions"></datalist>
+
+            <div class="grid-2">
+              <div>
+                <label class="lbl">Store / App</label>
+                <select id="gpStore">
+                  <option value="Blinkit">Blinkit</option>
+                  <option value="Zepto">Zepto</option>
+                  <option value="Instamart">Instamart</option>
+                  <option value="DMart">DMart</option>
+                  <option value="Local Shop">Local Shop</option>
+                  <option value="Amazon / Flipkart">Amazon / Flipkart</option>
+                </select>
+              </div>
+              <div>
+                <label class="lbl">Unit Size</label>
+                <input type="text" id="gpSize" placeholder="e.g., 200g / 250ml" />
+              </div>
+            </div>
+
+            <div class="grid-3">
+              <div><label class="lbl">Packs / Qty</label><input type="number" id="gpQty" step="0.1" value="1" /></div>
+              <div><label class="lbl">Total Paid (₹)</label><input type="number" id="gpPrice" step="0.5" placeholder="126" /></div>
+              <div><label class="lbl">Discount (₹)</label><input type="number" id="gpDisc" step="0.5" value="0" /></div>
+            </div>
+
+            <div class="grid-2">
+              <div><label class="lbl">Protein / Pack (g)</label><input type="number" id="gpPro" step="0.5" placeholder="50" /></div>
+              <div><label class="lbl">Low-Stock Alert ≤</label><input type="number" id="gpMin" step="0.1" value="1" /></div>
+            </div>
+
+            <label class="lbl" style="display:flex;align-items:center;gap:8px;margin-top:12px">
+              <input type="checkbox" id="gpAddTodaySpend" style="width:auto" />
+              Also add paid amount to Today's Non-Home Spend
+            </label>
+
+            <button class="btn-primary" style="margin-top:12px;padding:12px" onclick="logGroceryPurchase()">
+              Save Purchase & Restock Pantry
+            </button>
+          </div>
+        </div>
+
+        <!-- SUB 3: PRICE COMPARISON & HISTORY -->
+        <div id="gsub-deals" style="display:none">
+          <div class="card">
+            <div class="card-head">
+              <h2 class="card-title">Best Protein Value (₹ per 10g Protein)</h2>
+              <span class="card-sub">Lowest cost first</span>
+            </div>
+            <div id="proteinValueList"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h2 class="card-title">Purchase & Price History</h2>
+              <span class="card-sub" id="totalDiscountBadge">Saved: ₹188</span>
+            </div>
+            <div id="purchaseHistoryList"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 4: AI COACH ==================== -->
+      <section id="view-coach" class="view">
+        <div class="coach-banner">
+          <div class="health-info">
+            <strong id="coachModeTitle">🤖 Smart Offline AI Coach</strong>
+            <span id="coachModeSub">Reads live macros, gaps, Egg/Veg Day, steps & pantry stock</span>
+          </div>
+          <button class="fix-btn" onclick="switchTab('sync')">API Key</button>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2 class="card-title">1-Tap Coaching Prompts</h2>
+            <button class="fix-btn" onclick="clearCoachChat()">Clear</button>
+          </div>
+          <div class="coach-chips">
+            <button class="chip-btn" onclick="askCoach('What should I eat next to hit protein without crossing my calorie or fat cap?')">🍽️ What to eat next?</button>
+            <button class="chip-btn" onclick="askCoach('Analyze my micronutrient gaps (K, Fe, Fib, Vit C, B12) and Na:K ratio.')">🧪 Fix micro gaps</button>
+            <button class="chip-btn" onclick="askCoach('Check my pantry stock, low items, and grocery budget efficiency.')">🛒 Grocery & budget</button>
+            <button class="chip-btn" onclick="askCoach('Give me an end-of-day deficit audit and steps recommendation.')">📉 Deficit audit</button>
+          </div>
+
+          <div id="coachChat" class="chat-box"></div>
+
+          <div class="chat-input-row">
+            <input type="text" id="coachInput" placeholder="Ask about meals, macros, steps, or grocery prices..." onkeydown="if(event.key==='Enter')sendCoachInput()" />
+            <button class="btn-send" id="coachSendBtn" onclick="sendCoachInput()">Ask</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 5: SYNC, HISTORY & SETTINGS ==================== -->
+      <section id="view-sync" class="view">
+        <div class="card">
+          <div class="card-head">
+            <h2 class="card-title">Completed-Days Hit Rates</h2>
+            <span class="card-sub">90.0 → 75.0 kg goal</span>
+          </div>
+          <div id="hitRateGrid" class="kpi-grid"></div>
+          <div class="card-head" style="margin-top:10px">
+            <h2 class="card-title">Recent Daily Log</h2>
+            <button class="fix-btn" onclick="startNextDay()">+ Start Next Day</button>
+          </div>
+          <div id="historyList"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2 class="card-title">Google Sheet Two-Way Auto-Sync</h2>
+          </div>
+          <p class="row-meta" style="margin-top:0;line-height:1.45">
+            Paste your deployed Google Apps Script Web App URL (ends in <code>/exec</code>). Meals, closeouts, and grocery purchases sync automatically.
+          </p>
+          <label class="lbl">Apps Script Web App URL (/exec)</label>
+          <input type="url" id="scriptUrlInput" placeholder="https://script.google.com/macros/s/.../exec" />
+          <label class="lbl">Apple Health Shortcut Name</label>
+          <input type="text" id="shortcutNameInput" value="SyncNutritionHealth" />
+          <div class="grid-2" style="margin-top:12px">
+            <button class="btn-sec btn-blue" onclick="saveSyncConfig()">Save & Pull</button>
+            <button class="btn-sec" onclick="pushToSheet(true)">Push Now</button>
+          </div>
+          <div class="row-meta" id="lastSyncInfo" style="margin-top:10px">Not connected yet (working locally).</div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2 class="card-title">Live Gemini AI Coach (Optional Free Key)</h2>
+          </div>
+          <p class="row-meta" style="margin-top:0;line-height:1.45">
+            The built-in Smart Coach works offline for free. To upgrade to live conversational Gemini AI, paste a free API key from <strong>aistudio.google.com</strong> (stored only on your iPhone).
+          </p>
+          <label class="lbl">Gemini API Key (Optional)</label>
+          <input type="text" id="geminiKeyInput" placeholder="AIzaSy... (leave blank for offline Smart Coach)" />
+          <button class="btn-sec btn-blue" style="width:100%;margin-top:10px" onclick="saveGeminiKey()">Save AI Coach Key</button>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2 class="card-title">Daily Targets & Caps</h2>
+          </div>
+          <div class="grid-2">
+            <div><label class="lbl">Calories Cap (kcal)</label><input type="number" id="tCal" /></div>
+            <div><label class="lbl">Protein Min (g)</label><input type="number" id="tPro" /></div>
+            <div><label class="lbl">Fat Cap (g)</label><input type="number" id="tFat" /></div>
+            <div><label class="lbl">Sodium Cap (mg)</label><input type="number" id="tNa" /></div>
+            <div><label class="lbl">Fiber Min (g)</label><input type="number" id="tFib" /></div>
+            <div><label class="lbl">Potassium Min (mg)</label><input type="number" id="tK" /></div>
+          </div>
+          <button class="btn-sec btn-blue" style="width:100%;margin-top:12px" onclick="saveTargets()">Update Targets</button>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2 class="card-title">Backup / Reset</h2>
+          </div>
+          <div class="grid-2">
+            <button class="btn-sec" onclick="exportBackup()">Copy JSON Backup</button>
+            <button class="btn-sec" style="color:var(--red)" onclick="resetLocalData()">Reset to Day 32</button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- BOTTOM TAB BAR -->
+    <nav class="tabbar">
+      <div class="tabbar-inner">
+        <button class="tab-btn active" data-tab="today" onclick="switchTab('today')">
+          <span class="ico">📊</span><span>Today</span>
+        </button>
+        <button class="tab-btn" data-tab="add" onclick="switchTab('add')">
+          <span class="ico">➕</span><span>Add</span>
+        </button>
+        <button class="tab-btn" data-tab="grocery" onclick="switchTab('grocery')">
+          <span class="ico">🛒</span><span>Grocery</span>
+        </button>
+        <button class="tab-btn" data-tab="coach" onclick="switchTab('coach')">
+          <span class="ico">🤖</span><span>AI Coach</span>
+        </button>
+        <button class="tab-btn" data-tab="sync" onclick="switchTab('sync')">
+          <span class="ico">🔄</span><span>Sync</span>
+        </button>
+      </div>
+    </nav>
+  </div>
+
+  <!-- CLOSEOUT MODAL -->
+  <div id="closeoutModal" class="modal-bg" onclick="if(event.target===this)closeModal('closeoutModal')">
+    <div class="modal">
+      <div class="card-head">
+        <h2 class="card-title" id="coTitle">Close Out Day 32</h2>
+        <button class="btn-health" style="padding:7px 10px;font-size:11px" onclick="triggerAppleHealthSync()">❤️ Pull Health</button>
+      </div>
+
+      <div class="grid-2">
+        <div>
+          <label class="lbl">Steps Today</label>
+          <input type="number" id="coSteps" oninput="updateCloseoutPreview()" placeholder="10000" />
+        </div>
+        <div>
+          <label class="lbl">Active Energy (kcal)</label>
+          <input type="number" id="coActive" oninput="updateCloseoutPreview()" placeholder="330" />
+        </div>
+      </div>
+      <div class="grid-2">
+        <div>
+          <label class="lbl">Morning Weight (kg)</label>
+          <input type="number" id="coWeight" step="0.01" placeholder="83.86" />
+        </div>
+        <div>
+          <label class="lbl">Non-Home Spend (₹)</label>
+          <input type="number" id="coSpend" step="0.5" placeholder="130" />
+        </div>
+      </div>
+      <label class="lbl">Meals / Notes</label>
+      <input type="text" id="coNotes" />
+
+      <div id="coPreview" class="card" style="background:var(--bg);margin-top:12px;margin-bottom:12px"></div>
+
+      <div class="grid-2">
+        <button class="btn-sec" onclick="closeModal('closeoutModal')">Cancel</button>
+        <button class="btn-primary" style="padding:11px" onclick="confirmCloseout()">Mark Completed</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- CUSTOM MEAL MODAL -->
+  <div id="customModal" class="modal-bg" onclick="if(event.target===this)closeModal('customModal')">
+    <div class="modal">
+      <div class="card-head">
+        <h2 class="card-title">Log Custom / Outside Meal</h2>
+      </div>
+      <label class="lbl">Description</label>
+      <input type="text" id="cmName" placeholder="e.g., 2 Rotis + Bhindi Sabzi" />
+      <div class="grid-3">
+        <div><label class="lbl">Kcal</label><input type="number" id="cmCal" value="0" /></div>
+        <div><label class="lbl">Protein (g)</label><input type="number" id="cmP" step="0.1" value="0" /></div>
+        <div><label class="lbl">Carbs (g)</label><input type="number" id="cmC" step="0.1" value="0" /></div>
+      </div>
+      <div class="grid-3">
+        <div><label class="lbl">Fat (g)</label><input type="number" id="cmF" step="0.1" value="0" /></div>
+        <div><label class="lbl">Fiber (g)</label><input type="number" id="cmFib" step="0.1" value="0" /></div>
+        <div><label class="lbl">Sodium (mg)</label><input type="number" id="cmNa" value="0" /></div>
+      </div>
+      <div class="grid-3">
+        <div><label class="lbl">Potassium</label><input type="number" id="cmK" value="0" /></div>
+        <div><label class="lbl">Iron (mg)</label><input type="number" id="cmFe" step="0.1" value="0" /></div>
+        <div><label class="lbl">Spend (₹)</label><input type="number" id="cmCost" step="0.5" value="0" /></div>
+      </div>
+      <div class="grid-2" style="margin-top:14px">
+        <button class="btn-sec" onclick="closeModal('customModal')">Cancel</button>
+        <button class="btn-primary" style="padding:11px" onclick="addCustomMeal()">Add to Today</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'nutri_75kg_pwa_v4';
+
+    const DEFAULT_TARGETS = {
+      calories: 1750,
+      protein: 114,
+      carbs: 180,
+      fat: 52,
+      fiber: 30,
+      calcium: 1000,
+      iron: 19,
+      potassium: 3500,
+      sodium: 2000,
+      vitC: 80,
+      b12: 2.2,
+      steps: 10000,
+      activeEnergy: 330
+    };
+
+    const DEFAULT_STAPLES = [
+      { id: 'oats', name: 'Overnight Oats (50g Yu HP + 250ml Amul HP + 1 tsp Chia)', tag: 'Breakfast', eggOnly: false, cal: 461, p: 48.2, c: 49.8, f: 6.4, fib: 8.4, ca: 385, fe: 3.0, k: 560, na: 125, vitC: 0, b12: 1.16, cost: 129.68 },
+      { id: 'eggs4', name: '4 Boiled Eggs (Whole)', tag: 'Egg Day', eggOnly: true, cal: 280, p: 25.2, c: 1.6, f: 19.2, fib: 0, ca: 100, fe: 3.4, k: 252, na: 248, vitC: 0, b12: 2.2, cost: 28 },
+      { id: 'eggs5', name: '5 Boiled Eggs (Whole)', tag: 'Egg Day', eggOnly: true, cal: 350, p: 31.5, c: 2.0, f: 24.0, fib: 0, ca: 125, fe: 4.2, k: 315, na: 310, vitC: 0, b12: 2.75, cost: 35 },
+      { id: 'paneer100', name: 'Milky Mist HP Paneer (100g)', tag: 'Protein', eggOnly: false, cal: 190, p: 25.0, c: 4.0, f: 8.0, fib: 0, ca: 450, fe: 0.5, k: 120, na: 140, vitC: 0, b12: 0.4, cost: 63 },
+      { id: 'rice100', name: 'Daawat Basmati Rice 3.4x (100g cooked)', tag: 'Home', eggOnly: false, cal: 104, p: 2.2, c: 23.1, f: 0.2, fib: 0.4, ca: 8, fe: 0.3, k: 35, na: 2, vitC: 0, b12: 0, cost: 0 },
+      { id: 'dal220', name: 'Toor Dal (1 Katori / 220g)', tag: 'Home', eggOnly: false, cal: 185, p: 10.5, c: 26.0, f: 4.2, fib: 5.5, ca: 45, fe: 2.6, k: 420, na: 380, vitC: 2, b12: 0, cost: 0 },
+      { id: 'chilla2', name: 'Moong Dal Chilla (2 pcs)', tag: 'Home', eggOnly: false, cal: 260, p: 16.0, c: 34.0, f: 6.0, fib: 7.2, ca: 55, fe: 3.4, k: 490, na: 360, vitC: 6, b12: 0, cost: 0 },
+      { id: 'roti2', name: '2 Home Rotis (Whole Wheat)', tag: 'Home', eggOnly: false, cal: 210, p: 6.6, c: 42.0, f: 1.6, fib: 6.0, ca: 24, fe: 2.4, k: 190, na: 120, vitC: 0, b12: 0, cost: 0 },
+      { id: 'tea', name: 'Tea (1 Cup, Home)', tag: 'Drink', eggOnly: false, cal: 65, p: 2.5, c: 9.0, f: 2.2, fib: 0, ca: 50, fe: 0, k: 95, na: 21, vitC: 0, b12: 0, cost: 0 },
+      { id: 'skyr100', name: 'Milky Mist Skyr (100g)', tag: 'Protein', eggOnly: false, cal: 65, p: 11.0, c: 4.5, f: 0.2, fib: 0, ca: 120, fe: 0, k: 140, na: 45, vitC: 0, b12: 0.5, cost: 50 },
+      { id: 'sprouts100', name: 'Mixed Sprouts (100g) + Lemon', tag: 'Gap Fix', eggOnly: false, cal: 115, p: 8.5, c: 19.0, f: 0.8, fib: 6.5, ca: 42, fe: 3.8, k: 390, na: 15, vitC: 22, b12: 0, cost: 15 },
+      { id: 'guava', name: '1 Medium Guava (K + Vit C)', tag: 'Gap Fix', eggOnly: false, cal: 68, p: 2.6, c: 14.3, f: 1.0, fib: 5.4, ca: 18, fe: 0.3, k: 417, na: 2, vitC: 228, b12: 0, cost: 15 },
+      { id: 'palak', name: 'Palak / Spinach Sabzi (1 Bowl)', tag: 'Gap Fix', eggOnly: false, cal: 95, p: 4.2, c: 8.0, f: 5.0, fib: 4.8, ca: 165, fe: 3.5, k: 560, na: 280, vitC: 25, b12: 0, cost: 0 }
+    ];
+
+    const GAP_FIXES = {
+      potassium: { name: '1 Medium Guava', cal: 68, p: 2.6, c: 14.3, f: 1.0, fib: 5.4, ca: 18, fe: 0.3, k: 417, na: 2, vitC: 228, b12: 0, cost: 15 },
+      iron: { name: 'Mixed Sprouts (100g) + Lemon', cal: 115, p: 8.5, c: 19.0, f: 0.8, fib: 6.5, ca: 42, fe: 3.8, k: 390, na: 15, vitC: 22, b12: 0, cost: 15 },
+      fiber: { name: 'Palak / Spinach Sabzi (1 Bowl)', cal: 95, p: 4.2, c: 8.0, f: 5.0, fib: 4.8, ca: 165, fe: 3.5, k: 560, na: 280, vitC: 25, b12: 0, cost: 0 },
+      vitC: { name: '1 Medium Guava', cal: 68, p: 2.6, c: 14.3, f: 1.0, fib: 5.4, ca: 18, fe: 0.3, k: 417, na: 2, vitC: 228, b12: 0, cost: 15 },
+      b12Egg: { name: '2 Boiled Eggs (B12 Boost)', cal: 140, p: 12.6, c: 0.8, f: 9.6, fib: 0, ca: 50, fe: 1.7, k: 126, na: 124, vitC: 0, b12: 1.1, cost: 14 },
+      b12Veg: { name: 'Amul HP Milk (250ml)', cal: 165, p: 35.0, c: 6.0, f: 0.5, fib: 0, ca: 320, fe: 0.2, k: 380, na: 110, vitC: 0, b12: 1.1, cost: 110 }
+    };
+
+    const INITIAL_STATE = {
+      scriptUrl: '',
+      geminiKey: '',
+      pantry: [
+        { id: 'p-milk', name: 'Amul HP Milk (250 ml)', qty: 5, unit: 'packs', minQty: 2, unitPrice: 110, proteinPerPack: 35, store: 'Online / Blinkit' },
+        { id: 'p-paneer', name: 'Milky Mist HP Paneer (200 g)', qty: 0.1, unit: 'packs', minQty: 1, unitPrice: 126, proteinPerPack: 50, store: 'Blinkit' },
+        { id: 'p-oats', name: 'Yu HP Rolled Oats (400 g)', qty: 1, unit: 'packs', minQty: 0.5, unitPrice: 84.6, proteinPerPack: 88, store: 'Blinkit' },
+        { id: 'p-eggs', name: 'Eggs (Tray / 12 pcs)', qty: 1, unit: 'trays', minQty: 0.5, unitPrice: 84, proteinPerPack: 75.6, store: 'Local Shop' },
+        { id: 'p-skyr', name: 'Milky Mist Skyr (225 g)', qty: 0, unit: 'tubs', minQty: 1, unitPrice: 110, proteinPerPack: 24.8, store: 'Blinkit' },
+        { id: 'p-sprouts', name: 'Mixed Sprouts (250 g)', qty: 1, unit: 'packs', minQty: 0.5, unitPrice: 35, proteinPerPack: 21, store: 'Local Shop' },
+        { id: 'p-guava', name: 'Fresh Guavas (4 pcs)', qty: 2, unit: 'pcs', minQty: 2, unitPrice: 15, proteinPerPack: 2.6, store: 'Local Shop' }
+      ],
+      purchases: [
+        { id: 'ord-1', date: '2026-12-30', item: 'Amul HP Milk (250 ml)', store: 'Online', qty: 5, unitSize: '250ml', price: 550, discount: 35, perPack: 110 },
+        { id: 'ord-2', date: '2026-12-28', item: 'Milky Mist HP Paneer (200 g)', store: 'Blinkit', qty: 1, unitSize: '200g', price: 126, discount: 14, perPack: 126 },
+        { id: 'ord-3', date: '2026-12-26', item: 'Yu HP Rolled Oats (400 g)', store: 'Blinkit', qty: 1, unitSize: '400g', price: 84.6, discount: 15, perPack: 84.6 }
+      ],
+      month1Discounts: 188.20,
+      coachMessages: [],
+
+      shortcutName: 'SyncNutritionHealth',
+      revision: '',
+      lastSynced: '',
+      targets: { ...DEFAULT_TARGETS },
+      staples: DEFAULT_STAPLES,
+      day: {
+        dayNum: 32,
+        date: '2026-12-31',
+        weekday: 'Thu',
+        dayType: 'Egg Day',
+        status: 'In Progress',
+        weight: 83.86,
+        calories: 526,
+        protein: 50.7,
+        carbs: 58.8,
+        fat: 8.6,
+        fiber: 8.4,
+        calcium: 435,
+        iron: 3.0,
+        potassium: 655,
+        sodium: 146,
+        vitC: 0,
+        b12: 1.16,
+        steps: 0,
+        activeEnergy: 0,
+        sedentaryTdee: 2171,
+        spend: 129.68,
+        notes: 'Morning tea + whole overnight oats (50g Yu HP oats, 250ml Amul HP milk, 1 tsp chia)'
+      },
+      loggedItems: [
+        { uid: 'seed-1', name: 'Morning Tea + Overnight Oats (Sheet Baseline)', cal: 526, p: 50.7, c: 58.8, f: 8.6, fib: 8.4, ca: 435, fe: 3.0, k: 655, na: 146, vitC: 0, b12: 1.16, cost: 129.68 }
+      ],
+      history: [
+        { dayNum: 31, date: '2026-12-30', weekday: 'Wed', dayType: 'Egg Day', status: 'Completed', calories: 1714, protein: 118.3, fat: 59.9, fiber: 19.7, steps: 10000, activeEnergy: 330, sedentaryTdee: 2171, netBalance: -787 },
+        { dayNum: 30, date: '2026-12-29', weekday: 'Tue', dayType: 'Egg Day', status: 'Completed', calories: 2629, protein: 149.9, fat: 96.4, fiber: 38.0, steps: 10000, activeEnergy: 330, sedentaryTdee: 2171, netBalance: 128 },
+        { dayNum: 29, date: '2026-12-28', weekday: 'Mon', dayType: 'Veg Day', status: 'Completed', calories: 1657, protein: 130.2, fat: 42.6, fiber: 38.3, steps: 10000, activeEnergy: 350, sedentaryTdee: 2171, netBalance: -864 },
+        { dayNum: 28, date: '2026-12-27', weekday: 'Sun', dayType: 'Egg Day', status: 'Completed', calories: 2121, protein: 138.1, fat: 99.4, fiber: 18.1, steps: 9000, activeEnergy: 260, sedentaryTdee: 2171, netBalance: -310 },
+        { dayNum: 27, date: '2026-12-26', weekday: 'Sat', dayType: 'Veg Day', status: 'Completed', calories: 1591, protein: 92.9, fat: 46.9, fiber: 20.4, steps: 10000, activeEnergy: 330, sedentaryTdee: 2183, netBalance: -922 },
+        { dayNum: 26, date: '2026-12-25', weekday: 'Fri', dayType: 'Egg Day', status: 'Completed', calories: 1784, protein: 74.9, fat: 90.4, fiber: 14.8, steps: 10000, activeEnergy: 320, sedentaryTdee: 2183, netBalance: -719 }
+      ]
+    };
+
+    let state = loadState();
+    let currentMult = 1;
+    let pushTimer = null;
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return structuredClone(INITIAL_STATE);
+        const parsed = JSON.parse(raw);
+        return {
+          ...structuredClone(INITIAL_STATE),
+          ...parsed,
+          targets: { ...DEFAULT_TARGETS, ...(parsed.targets || {}) }
+        };
+      } catch {
+        return structuredClone(INITIAL_STATE);
+      }
+    }
+
+    function persist() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    }
+
+    function toast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+    }
+
+    function setSyncBadge(mode, text) {
+      const dot = document.getElementById('syncDot');
+      const txt = document.getElementById('syncTxt');
+      dot.className = 'dot ' + (mode || '');
+      txt.textContent = text;
+    }
+
+    // ==================== RENDERING ====================
+    function renderAll() {
+      const d = state.day;
+      const t = state.targets;
+
+      // Header
+      document.getElementById('hdrTitle').textContent = `Day ${d.dayNum} • 75 kg Goal`;
+      document.getElementById('hdrSub').textContent = `${d.date} (${d.weekday}) • ${d.status} • ₹${Math.round(d.spend || 0)}`;
+      const dtBtn = document.getElementById('dayTypeBtn');
+      dtBtn.textContent = d.dayType;
+      dtBtn.className = 'pill ' + (d.dayType === 'Egg Day' ? 'pill-egg' : 'pill-veg');
+
+      // Health strip
+      document.getElementById('healthMini').textContent =
+        `${(d.steps || 0).toLocaleString('en-IN')} steps • ${d.activeEnergy || 0} kcal active • ${d.weight ? d.weight + ' kg' : '— kg'}`;
+
+      // KPIs
+      const remCal = Math.round(t.calories - d.calories);
+      const remEl = document.getElementById('kpiRemCal');
+      remEl.textContent = remCal >= 0 ? remCal.toLocaleString('en-IN') : `${remCal}`;
+      remEl.style.color = remCal >= 0 ? 'var(--green)' : 'var(--red)';
+
+      const totalBurn = (d.sedentaryTdee || 2171) + (d.activeEnergy || 0);
+      const net = Math.round(d.calories - totalBurn);
+      const netEl = document.getElementById('kpiNet');
+      netEl.textContent = net > 0 ? `+${net}` : net.toLocaleString('en-IN');
+      netEl.style.color = net <= 0 ? 'var(--blue)' : 'var(--red)';
+
+      document.getElementById('kpiWeight').textContent = d.weight ? Number(d.weight).toFixed(2) : '—';
+      document.getElementById('carbSummary').textContent = `Carbs: ${Number(d.carbs).toFixed(1)} / ${t.carbs} g`;
+
+      // Macro & Cap bars
+      const macroHtml = [
+        renderBar('Calories (Cap)', d.calories, t.calories, 'kcal', true, 0),
+        renderBar('Protein (Min)', d.protein, t.protein, 'g', false, 1),
+        renderBar('Fat (Cap)', d.fat, t.fat, 'g', true, 1),
+        renderBar('Sodium (Cap)', d.sodium, t.sodium, 'mg', true, 0)
+      ].join('');
+      document.getElementById('macroBars').innerHTML = macroHtml;
+
+      // WHO Na:K Molar Ratio
+      const nakEl = document.getElementById('nakRatioVal');
+      if (d.potassium > 0) {
+        const ratio = (d.sodium / 23) / (d.potassium / 39.1);
+        nakEl.textContent = `${ratio.toFixed(2)} ${ratio > 1.0 ? 'HIGH' : 'OK'}`;
+        nakEl.style.color = ratio > 1.0 ? 'var(--red)' : 'var(--green)';
+      } else {
+        nakEl.textContent = '—';
+        nakEl.style.color = 'var(--muted)';
+      }
+
+      // Micronutrient Gap Bars
+      const isEgg = d.dayType === 'Egg Day';
+      const micros = [
+        { label: 'Potassium (K)', val: d.potassium, target: t.potassium, unit: 'mg', dec: 0, fix: 'potassium', fixLbl: '+ Guava' },
+        { label: 'Iron (Fe)', val: d.iron, target: t.iron, unit: 'mg', dec: 1, fix: 'iron', fixLbl: '+ Sprouts' },
+        { label: 'Fiber', val: d.fiber, target: t.fiber, unit: 'g', dec: 1, fix: 'fiber', fixLbl: '+ Palak' },
+        { label: 'Vitamin C', val: d.vitC, target: t.vitC, unit: 'mg', dec: 0, fix: 'vitC', fixLbl: '+ Guava' },
+        { label: 'Vitamin B12', val: d.b12, target: t.b12, unit: 'mcg', dec: 2, fix: isEgg ? 'b12Egg' : 'b12Veg', fixLbl: isEgg ? '+ 2 Eggs' : '+ HP Milk' },
+        { label: 'Calcium (Ca)', val: d.calcium, target: t.calcium, unit: 'mg', dec: 0, fix: null, fixLbl: '' }
+      ];
+
+      document.getElementById('microBars').innerHTML = micros.map(m => {
+        const pct = Math.min(100, Math.round((m.val / m.target) * 100));
+        const hit = m.val >= m.target;
+        const color = hit ? 'var(--green)' : pct >= 70 ? 'var(--amber)' : 'var(--red)';
+        const fixHtml = (!hit && m.fix)
+          ? `<button class="fix-btn" onclick="applyGapFix('${m.fix}')">${m.fixLbl}</button>`
+          : (hit ? `<span class="badge b-pass">PASS</span>` : '');
+        return `
+          <div class="bar-block">
+            <div class="bar-top">
+              <span class="bar-lbl">${m.label} <span style="color:var(--muted);font-weight:500">(${pct}%)</span></span>
+              <div style="display:flex;align-items:center;gap:8px">
+                <span class="bar-val" style="color:${color}">${Number(m.val).toFixed(m.dec)} / ${m.target} ${m.unit}</span>
+                ${fixHtml}
+              </div>
+            </div>
+            <div class="track"><div class="fill" style="width:${pct}%;background:${color}"></div></div>
+          </div>`;
+      }).join('');
+
+      // Logged Today
+      const listEl = document.getElementById('loggedList');
+      if (!state.loggedItems.length) {
+        listEl.innerHTML = `<div class="row-meta">No individual entries logged in app yet. Tap + Add Meal.</div>`;
+      } else {
+        listEl.innerHTML = state.loggedItems.map(item => `
+          <div class="row">
+            <div class="row-main">
+              <div class="row-title">${escapeHtml(item.name)}</div>
+              <div class="row-meta">${Math.round(item.cal)} kcal • ${item.p}g P • ${item.f}g F • ${item.fib}g Fib • ${Math.round(item.k || 0)}mg K</div>
+            </div>
+            <button class="btn-del" onclick="removeItem('${item.uid}')" aria-label="Remove">×</button>
+          </div>`).join('');
+      }
+
+      renderDualRings();
+      renderStaples();
+      renderHistory();
+      renderGrocery();
+      renderCoachHeader();
+      hydrateSyncForm();
+    }
+
+    function renderBar(label, val, target, unit, isCap, dec) {
+      const pct = Math.min(100, Math.round((val / target) * 100));
+      const over = isCap && val > target;
+      const hit = !isCap && val >= target;
+      const color = over ? 'var(--red)' : hit ? 'var(--green)' : (isCap && pct >= 85) ? 'var(--amber)' : 'var(--blue)';
+      return `
+        <div class="bar-block">
+          <div class="bar-top">
+            <span class="bar-lbl">${label}</span>
+            <span class="bar-val" style="color:${color}">${Number(val).toFixed(dec)} / ${target} ${unit}</span>
+          </div>
+          <div class="track"><div class="fill" style="width:${pct}%;background:${color}"></div></div>
+        </div>`;
+    }
+
+    function renderStaples() {
+      const q = (document.getElementById('stapleSearch')?.value || '').toLowerCase().trim();
+      const isVeg = state.day.dayType === 'Veg Day';
+      const filtered = state.staples.filter(s => {
+        if (isVeg && s.eggOnly) return false;
+        if (q && !s.name.toLowerCase().includes(q) && !(s.tag || '').toLowerCase().includes(q)) return false;
+        return true;
+      });
+
+      document.getElementById('stapleList').innerHTML = filtered.map(s => `
+        <div class="row">
+          <div class="row-main">
+            <div class="row-title">${escapeHtml(s.name)}</div>
+            <div class="row-meta">
+              ${Math.round(s.cal * currentMult)} kcal • ${(s.p * currentMult).toFixed(1)}g P • ${(s.f * currentMult).toFixed(1)}g F • ${Math.round((s.k || 0) * currentMult)}mg K
+            </div>
+          </div>
+          <button class="btn-add" onclick="addStapleById('${s.id}')">+ ${currentMult}x</button>
+        </div>`).join('');
+    }
+
+    function renderHistory() {
+      const completed = state.history.filter(h => h.status === 'Completed');
+      const total = completed.length || 1;
+      const t = state.targets;
+      const hitCal = Math.round((completed.filter(h => h.calories <= t.calories).length / total) * 100);
+      const hitPro = Math.round((completed.filter(h => h.protein >= t.protein).length / total) * 100);
+      const hitSteps = Math.round((completed.filter(h => (h.steps || 0) >= t.steps).length / total) * 100);
+
+      document.getElementById('hitRateGrid').innerHTML = `
+        <div class="kpi"><div class="kpi-val" style="color:var(--green)">${hitCal}%</div><div class="kpi-lbl">Cal ≤ ${t.calories}</div></div>
+        <div class="kpi"><div class="kpi-val" style="color:var(--blue)">${hitPro}%</div><div class="kpi-lbl">Pro ≥ ${t.protein}g</div></div>
+        <div class="kpi"><div class="kpi-val" style="color:var(--amber)">${hitSteps}%</div><div class="kpi-lbl">Steps ≥ 10k</div></div>
+      `;
+
+      document.getElementById('historyList').innerHTML = state.history.map(h => {
+        const net = h.netBalance !== undefined && h.netBalance !== null
+          ? Math.round(h.netBalance)
+          : Math.round(h.calories - ((h.sedentaryTdee || 2171) + (h.activeEnergy || 0)));
+        return `
+          <div class="row">
+            <div class="row-main">
+              <div class="row-title">Day ${h.dayNum} • ${h.date} <span class="badge ${h.dayType === 'Veg Day' ? 'b-pass' : 'b-warn'}">${h.dayType}</span></div>
+              <div class="row-meta">${Math.round(h.calories)} kcal • ${Number(h.protein).toFixed(1)}g P • ${Number(h.fat).toFixed(1)}g F • ${(h.steps || 0).toLocaleString('en-IN')} steps</div>
+            </div>
+            <strong style="color:${net <= 0 ? 'var(--green)' : 'var(--red)'};font-size:13px">${net > 0 ? '+' + net : net}</strong>
+          </div>`;
+      }).join('');
+    }
+
+    function hydrateSyncForm() {
+      const urlIn = document.getElementById('scriptUrlInput');
+      if (document.activeElement !== urlIn) urlIn.value = state.scriptUrl || '';
+      const gkIn = document.getElementById('geminiKeyInput');
+      if (gkIn && document.activeElement !== gkIn) gkIn.value = state.geminiKey || '';
+      const scIn = document.getElementById('shortcutNameInput');
+      if (document.activeElement !== scIn) scIn.value = state.shortcutName || 'SyncNutritionHealth';
+      document.getElementById('lastSyncInfo').textContent = state.lastSynced
+        ? `Last synced: ${state.lastSynced}`
+        : 'Not connected yet (working locally).';
+
+      const t = state.targets;
+      if (document.activeElement.id !== 'tCal') document.getElementById('tCal').value = t.calories;
+      if (document.activeElement.id !== 'tPro') document.getElementById('tPro').value = t.protein;
+      if (document.activeElement.id !== 'tFat') document.getElementById('tFat').value = t.fat;
+      if (document.activeElement.id !== 'tNa') document.getElementById('tNa').value = t.sodium;
+      if (document.activeElement.id !== 'tFib') document.getElementById('tFib').value = t.fiber;
+      if (document.activeElement.id !== 'tK') document.getElementById('tK').value = t.potassium;
+    }
+
+    // ==================== MEAL & DAY ACTIONS ====================
+    function addFoodItem(item, mult = 1) {
+      const entry = {
+        uid: 'm-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+        name: mult === 1 ? item.name : `${mult}x ${item.name}`,
+        cal: +(item.cal * mult).toFixed(1),
+        p: +(item.p * mult).toFixed(1),
+        c: +(item.c * mult).toFixed(1),
+        f: +(item.f * mult).toFixed(1),
+        fib: +(item.fib * mult).toFixed(1),
+        ca: +((item.ca || 0) * mult).toFixed(1),
+        fe: +((item.fe || 0) * mult).toFixed(1),
+        k: Math.round((item.k || 0) * mult),
+        na: Math.round((item.na || 0) * mult),
+        vitC: Math.round((item.vitC || 0) * mult),
+        b12: +((item.b12 || 0) * mult).toFixed(2),
+        cost: +((item.cost || 0) * mult).toFixed(2)
+      };
+
+      state.loggedItems.push(entry);
+      const d = state.day;
+      d.calories = +(d.calories + entry.cal).toFixed(1);
+      d.protein = +(d.protein + entry.p).toFixed(1);
+      d.carbs = +(d.carbs + entry.c).toFixed(1);
+      d.fat = +(d.fat + entry.f).toFixed(1);
+      d.fiber = +(d.fiber + entry.fib).toFixed(1);
+      d.calcium = +(d.calcium + entry.ca).toFixed(1);
+      d.iron = +(d.iron + entry.fe).toFixed(1);
+      d.potassium = Math.round(d.potassium + entry.k);
+      d.sodium = Math.round(d.sodium + entry.na);
+      d.vitC = Math.round(d.vitC + entry.vitC);
+      d.b12 = +(d.b12 + entry.b12).toFixed(2);
+      d.spend = +(d.spend + entry.cost).toFixed(2);
+      d.notes = d.notes ? `${d.notes}; ${entry.name}` : entry.name;
+
+      persist();
+      renderAll();
+      scheduleAutoPush();
+      toast(`Added ${entry.name}`);
+    }
+
+    function removeItem(uid) {
+      const idx = state.loggedItems.findIndex(x => x.uid === uid);
+      if (idx === -1) return;
+      const item = state.loggedItems[idx];
+      state.loggedItems.splice(idx, 1);
+
+      const d = state.day;
+      d.calories = Math.max(0, +(d.calories - item.cal).toFixed(1));
+      d.protein = Math.max(0, +(d.protein - item.p).toFixed(1));
+      d.carbs = Math.max(0, +(d.carbs - item.c).toFixed(1));
+      d.fat = Math.max(0, +(d.fat - item.f).toFixed(1));
+      d.fiber = Math.max(0, +(d.fiber - item.fib).toFixed(1));
+      d.calcium = Math.max(0, +(d.calcium - (item.ca || 0)).toFixed(1));
+      d.iron = Math.max(0, +(d.iron - (item.fe || 0)).toFixed(1));
+      d.potassium = Math.max(0, Math.round(d.potassium - (item.k || 0)));
+      d.sodium = Math.max(0, Math.round(d.sodium - (item.na || 0)));
+      d.vitC = Math.max(0, Math.round(d.vitC - (item.vitC || 0)));
+      d.b12 = Math.max(0, +(d.b12 - (item.b12 || 0)).toFixed(2));
+      d.spend = Math.max(0, +(d.spend - (item.cost || 0)).toFixed(2));
+
+      persist();
+      renderAll();
+      scheduleAutoPush();
+      toast('Removed entry');
+    }
+
+    function addStapleById(id) {
+      const s = state.staples.find(x => x.id === id);
+      if (s) addFoodItem(s, currentMult);
+    }
+
+    function applyGapFix(key) {
+      if (GAP_FIXES[key]) addFoodItem(GAP_FIXES[key], 1);
+    }
+
+    function toggleDayType() {
+      state.day.dayType = state.day.dayType === 'Egg Day' ? 'Veg Day' : 'Egg Day';
+      persist();
+      renderAll();
+      scheduleAutoPush();
+      toast(`Switched to ${state.day.dayType}`);
+    }
+
+    function setMult(val) {
+      currentMult = val;
+      document.querySelectorAll('#multSeg button').forEach((b, i) => {
+        b.classList.toggle('active', [0.5, 1, 1.5, 2][i] === val);
+      });
+      renderStaples();
+    }
+
+    function saveNewStaple() {
+      const name = document.getElementById('nsName').value.trim();
+      if (!name) return toast('Enter a meal name');
+      state.staples.unshift({
+        id: 'custom-' + Date.now(),
+        name,
+        tag: 'Custom',
+        eggOnly: false,
+        cal: Number(document.getElementById('nsCal').value) || 0,
+        p: Number(document.getElementById('nsP').value) || 0,
+        c: Number(document.getElementById('nsC').value) || 0,
+        f: Number(document.getElementById('nsF').value) || 0,
+        fib: Number(document.getElementById('nsFib').value) || 0,
+        ca: 0,
+        fe: Number(document.getElementById('nsFe').value) || 0,
+        k: Number(document.getElementById('nsK').value) || 0,
+        na: Number(document.getElementById('nsNa').value) || 0,
+        vitC: 0,
+        b12: 0,
+        cost: Number(document.getElementById('nsCost').value) || 0
+      });
+      ['nsName','nsCal','nsP','nsC','nsF','nsFib','nsCost','nsK','nsFe','nsNa'].forEach(id => document.getElementById(id).value = '');
+      persist();
+      renderStaples();
+      toast('Saved new staple');
+    }
+
+    function openCustomMealModal() {
+      document.getElementById('customModal').classList.add('open');
+    }
+
+    function addCustomMeal() {
+      const name = document.getElementById('cmName').value.trim() || 'Custom Meal';
+      addFoodItem({
+        name,
+        cal: Number(document.getElementById('cmCal').value) || 0,
+        p: Number(document.getElementById('cmP').value) || 0,
+        c: Number(document.getElementById('cmC').value) || 0,
+        f: Number(document.getElementById('cmF').value) || 0,
+        fib: Number(document.getElementById('cmFib').value) || 0,
+        na: Number(document.getElementById('cmNa').value) || 0,
+        k: Number(document.getElementById('cmK').value) || 0,
+        fe: Number(document.getElementById('cmFe').value) || 0,
+        cost: Number(document.getElementById('cmCost').value) || 0,
+        ca: 0, vitC: 0, b12: 0
+      }, 1);
+      document.getElementById('cmName').value = '';
+      closeModal('customModal');
+    }
+
+    // ==================== CLOSEOUT ====================
+    function openCloseoutModal() {
+      const d = state.day;
+      document.getElementById('coTitle').textContent = `Close Out Day ${d.dayNum}`;
+      document.getElementById('coSteps').value = d.steps || 10000;
+      document.getElementById('coActive').value = d.activeEnergy || 330;
+      document.getElementById('coWeight').value = d.weight || '';
+      document.getElementById('coSpend').value = d.spend || 0;
+      document.getElementById('coNotes').value = d.notes || '';
+      updateCloseoutPreview();
+      document.getElementById('closeoutModal').classList.add('open');
+    }
+
+    function updateCloseoutPreview() {
+      const d = state.day;
+      const t = state.targets;
+      const steps = Number(document.getElementById('coSteps').value) || 0;
+      const active = Number(document.getElementById('coActive').value) || 0;
+      const totalBurn = (d.sedentaryTdee || 2171) + active;
+      const net = Math.round(d.calories - totalBurn);
+      const fatG = (net / 7.7).toFixed(1);
+
+      const b = (ok, lbl) => `<span class="badge ${ok ? 'b-pass' : 'b-over'}">${lbl}</span>`;
+      document.getElementById('coPreview').innerHTML = `
+        <div style="display:flex;justify-content:space-between;margin-bottom:8px;font-size:13px">
+          <span>Total Burn: <strong>${totalBurn.toLocaleString('en-IN')} kcal</strong></span>
+          <span>Net: <strong style="color:${net<=0?'var(--green)':'var(--red)'}">${net > 0 ? '+'+net : net} kcal</strong></span>
+        </div>
+        <div style="font-size:12px;color:var(--muted);margin-bottom:8px">Est. Fat Change: <strong>${fatG} g</strong></div>
+        <div style="display:flex;flex-wrap:wrap;gap:6px">
+          ${b(d.calories <= t.calories, 'Cal ≤ ' + t.calories)}
+          ${b(d.protein >= t.protein, 'Pro ≥ ' + t.protein + 'g')}
+          ${b(d.fat <= t.fat, 'Fat ≤ ' + t.fat + 'g')}
+          ${b(d.fiber >= t.fiber, 'Fib ≥ ' + t.fiber + 'g')}
+          ${b(steps >= t.steps, 'Steps ≥ 10k')}
+        </div>`;
+    }
+
+    function confirmCloseout() {
+      const d = state.day;
+      d.steps = Number(document.getElementById('coSteps').value) || 0;
+      d.activeEnergy = Number(document.getElementById('coActive').value) || 0;
+      const w = Number(document.getElementById('coWeight').value);
+      if (w >= 30 && w <= 250) d.weight = w;
+      d.spend = Number(document.getElementById('coSpend').value) || 0;
+      d.notes = document.getElementById('coNotes').value.trim();
+      d.status = 'Completed';
+      d.netBalance = Math.round(d.calories - ((d.sedentaryTdee || 2171) + d.activeEnergy));
+
+      state.history = [{ ...d }, ...state.history.filter(h => h.dayNum !== d.dayNum)];
+      persist();
+      renderAll();
+      closeModal('closeoutModal');
+      pushToSheet(true);
+      toast(`Day ${d.dayNum} closed (${d.netBalance} kcal)`);
+    }
+
+    function startNextDay() {
+      const prev = state.day;
+      const nextDate = new Date(prev.date + 'T00:00:00');
+      nextDate.setDate(nextDate.getDate() + 1);
+      const days = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+      const wd = days[nextDate.getDay()];
+      const yyyy = nextDate.getFullYear();
+      const mm = String(nextDate.getMonth() + 1).padStart(2, '0');
+      const dd = String(nextDate.getDate()).padStart(2, '0');
+      const isVegDay = wd === 'Mon' || wd === 'Sat';
+
+      state.day = {
+        dayNum: prev.dayNum + 1,
+        date: `${yyyy}-${mm}-${dd}`,
+        weekday: wd,
+        dayType: isVegDay ? 'Veg Day' : 'Egg Day',
+        status: 'In Progress',
+        weight: prev.weight,
+        calories: 0, protein: 0, carbs: 0, fat: 0, fiber: 0,
+        calcium: 0, iron: 0, potassium: 0, sodium: 0, vitC: 0, b12: 0,
+        steps: 0, activeEnergy: 0, sedentaryTdee: prev.sedentaryTdee || 2171,
+        spend: 0, notes: ''
+      };
+      state.loggedItems = [];
+      persist();
+      renderAll();
+      switchTab('today');
+      toast(`Started Day ${state.day.dayNum} (${state.day.dayType})`);
+    }
+
+    function closeModal(id) {
+      document.getElementById(id).classList.remove('open');
+    }
+
+    // ==================== APPLE HEALTH 1-TAP BRIDGE ====================
+    function triggerAppleHealthSync() {
+      const label = document.getElementById('appleHealthLabel');
+      const shortcutName = (state.shortcutName || 'SyncNutritionHealth').trim();
+      if (label) label.textContent = 'Opening Health...';
+
+      sessionStorage.setItem('pendingAppleHealthSync', String(Date.now()));
+      window.location.href = 'shortcuts://run-shortcut?name=' + encodeURIComponent(shortcutName);
+    }
+
+    async function handleReturnFromAppleHealth() {
+      const startedAt = Number(sessionStorage.getItem('pendingAppleHealthSync') || 0);
+      if (!startedAt) return;
+      sessionStorage.removeItem('pendingAppleHealthSync');
+      if (Date.now() - startedAt > 180000) return;
+
+      const label = document.getElementById('appleHealthLabel');
+      if (label) label.textContent = 'Refreshing...';
+
+      await new Promise(r => setTimeout(r, 1200));
+      const pulled = await pullFromSheet(false);
+      if (pulled && label) {
+        label.textContent = `✓ ${(state.day.steps || 0).toLocaleString('en-IN')} steps`;
+        setTimeout(() => { label.textContent = 'Sync Health'; }, 4000);
+      } else if (label) {
+        label.textContent = 'Sync Health';
+      }
+    }
+
+    // ==================== TWO-WAY GOOGLE SHEET AUTO-SYNC ====================
+    function scheduleAutoPush() {
+      if (!state.scriptUrl || !state.scriptUrl.startsWith('https://script.google.com/')) return;
+      clearTimeout(pushTimer);
+      setSyncBadge('busy', 'Pending...');
+      pushTimer = setTimeout(() => pushToSheet(false), 800);
+    }
+
+    async function pushToSheet(manual = false) {
+      const url = (state.scriptUrl || '').trim();
+      if (!url.startsWith('https://script.google.com/')) {
+        if (manual) toast('Paste your Apps Script /exec URL first');
+        return false;
+      }
+      setSyncBadge('busy', 'Syncing...');
+      try {
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ action: 'syncDay', day: state.day })
+        });
+        const data = await res.json();
+        if (data.ok) {
+          state.revision = data.revision || state.revision;
+          state.lastSynced = new Date().toLocaleTimeString();
+          persist();
+          setSyncBadge('ok', 'Synced');
+          hydrateSyncForm();
+          if (manual) toast('Pushed to Google Sheet');
+          return true;
+        }
+        setSyncBadge('err', 'Sync Error');
+        if (manual) toast(data.error || 'Sheet push failed');
+        return false;
+      } catch (e) {
+        setSyncBadge('err', 'Offline');
+        if (manual) toast('Offline — saved locally');
+        return false;
+      }
+    }
+
+    async function pullFromSheet(silent = true) {
+      const url = (state.scriptUrl || '').trim();
+      if (!url.startsWith('https://script.google.com/')) return false;
+      if (!silent) setSyncBadge('busy', 'Pulling...');
+      try {
+        const res = await fetch(url);
+        const data = await res.json();
+        if (data.ok && data.activeDay) {
+          if (!silent || data.revision !== state.revision) {
+            state.revision = data.revision || '';
+            state.day = { ...state.day, ...data.activeDay };
+            if (Array.isArray(data.history) && data.history.length) {
+              state.history = data.history;
+            }
+            state.lastSynced = new Date().toLocaleTimeString();
+            persist();
+            renderAll();
+            if (document.getElementById('closeoutModal').classList.contains('open')) {
+              document.getElementById('coSteps').value = state.day.steps || 0;
+              document.getElementById('coActive').value = state.day.activeEnergy || 0;
+              if (state.day.weight) document.getElementById('coWeight').value = state.day.weight;
+              updateCloseoutPreview();
+            }
+            if (!silent) toast('Pulled latest from Sheet');
+          }
+          setSyncBadge('ok', 'Synced');
+          return true;
+        }
+        return false;
+      } catch {
+        setSyncBadge('err', 'Offline');
+        return false;
+      }
+    }
+
+    function saveSyncConfig() {
+      state.scriptUrl = document.getElementById('scriptUrlInput').value.trim();
+      state.shortcutName = document.getElementById('shortcutNameInput').value.trim() || 'SyncNutritionHealth';
+      persist();
+      pullFromSheet(false);
+    }
+
+    function saveTargets() {
+      state.targets.calories = Number(document.getElementById('tCal').value) || 1750;
+      state.targets.protein = Number(document.getElementById('tPro').value) || 114;
+      state.targets.fat = Number(document.getElementById('tFat').value) || 52;
+      state.targets.sodium = Number(document.getElementById('tNa').value) || 2000;
+      state.targets.fiber = Number(document.getElementById('tFib').value) || 30;
+      state.targets.potassium = Number(document.getElementById('tK').value) || 3500;
+      persist();
+      renderAll();
+      toast('Targets updated');
+    }
+
+    function exportBackup() {
+      navigator.clipboard?.writeText(JSON.stringify(state, null, 2))
+        .then(() => toast('Backup JSON copied to clipboard'))
+        .catch(() => toast('Copy unavailable'));
+    }
+
+    function resetLocalData() {
+      if (!confirm('Reset local app state back to Day 32 Sheet baseline?')) return;
+      const keepUrl = state.scriptUrl;
+      state = structuredClone(INITIAL_STATE);
+      state.scriptUrl = keepUrl;
+      persist();
+      renderAll();
+      toast('Reset to Day 32 baseline');
+    }
+
+    function switchTab(name) {
+      document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+      document.getElementById('view-' + name).classList.add('active');
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
+      window.scrollTo({ top: 0, behavior: 'instant' });
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+    }
+
+    // Lifecycle & Service Worker
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        handleReturnFromAppleHealth();
+        pullFromSheet(true);
+      }
+    });
+    window.addEventListener('focus', () => {
+      handleReturnFromAppleHealth();
+      pullFromSheet(true);
+    });
+    setInterval(() => pullFromSheet(true), 30000);
+
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      });
+    }
+
+
+    // ==================== INTERACTIVE DUAL CIRCULAR RINGS ====================
+    let ringFocus = 'cal'; // 'cal' | 'steps' | 'both'
+
+    function setRingFocus(mode) {
+      ringFocus = mode;
+      renderDualRings();
+    }
+
+    function cycleRingFocus() {
+      ringFocus = ringFocus === 'cal' ? 'steps' : (ringFocus === 'steps' ? 'both' : 'cal');
+      renderDualRings();
+    }
+
+    function getStepStage(pctRaw) {
+      if (pctRaw >= 1.0)  return { c1: '#34D399', c2: '#10B981', label: 'Goal Hit!',  hex: '#10B981' };
+      if (pctRaw >= 0.75) return { c1: '#38BDF8', c2: '#0EA5E9', label: 'Almost There', hex: '#38BDF8' };
+      if (pctRaw >= 0.50) return { c1: '#FDE047', c2: '#EAB308', label: 'Halfway+',   hex: '#FACC15' };
+      if (pctRaw >= 0.25) return { c1: '#FB923C', c2: '#F97316', label: 'Warming Up', hex: '#F97316' };
+      return                     { c1: '#FB7185', c2: '#EF4444', label: 'Low Steps',  hex: '#EF4444' };
+    }
+
+    function getCalStage(pctRaw) {
+      if (pctRaw > 1.0)   return { c1: '#FB7185', c2: '#EF4444', hex: '#EF4444', over: true };
+      if (pctRaw >= 0.85) return { c1: '#FBBF24', c2: '#F59E0B', hex: '#FBBF24', over: false };
+      return                     { c1: '#34D399', c2: '#10B981', hex: '#10B981', over: false };
+    }
+
+    function renderDualRings() {
+      const d = state.day;
+      const t = state.targets;
+      const CAL_C = 2 * Math.PI * 92;   // 578.05
+      const STEP_C = 2 * Math.PI * 70;  // 439.82
+
+      const calPctRaw = t.calories > 0 ? (d.calories / t.calories) : 0;
+      const calPct = Math.min(1, Math.max(0.02, calPctRaw));
+      const calStage = getCalStage(calPctRaw);
+
+      const stepPctRaw = t.steps > 0 ? ((d.steps || 0) / t.steps) : 0;
+      // Show a 4% red starter cap even at 0 steps so the red start state is immediately visible
+      const stepPct = Math.min(1, Math.max(0.04, stepPctRaw));
+      const stepStage = getStepStage(stepPctRaw);
+
+      const arcCal = document.getElementById('arcCal');
+      const arcSteps = document.getElementById('arcSteps');
+      if (!arcCal || !arcSteps) return;
+
+      // Update dynamic SVG gradient stops
+      document.getElementById('calStop1').setAttribute('stop-color', calStage.c1);
+      document.getElementById('calStop2').setAttribute('stop-color', calStage.c2);
+      document.getElementById('stepStop1').setAttribute('stop-color', stepStage.c1);
+      document.getElementById('stepStop2').setAttribute('stop-color', stepStage.c2);
+
+      // Outer Calories Ring
+      arcCal.style.strokeDasharray = CAL_C.toFixed(2);
+      arcCal.style.strokeDashoffset = (CAL_C * (1 - calPct)).toFixed(2);
+      arcCal.setAttribute('stroke', 'url(#gradCal)');
+      arcCal.classList.toggle('dimmed', ringFocus === 'steps');
+      arcCal.classList.toggle('over-pulse', calStage.over);
+
+      // Inner Steps Ring
+      arcSteps.style.strokeDasharray = STEP_C.toFixed(2);
+      arcSteps.style.strokeDashoffset = (STEP_C * (1 - stepPct)).toFixed(2);
+      arcSteps.setAttribute('stroke', 'url(#gradSteps)');
+      arcSteps.classList.toggle('dimmed', ringFocus === 'cal');
+
+      // Legend pills & live color swatches
+      document.getElementById('legendCalVal').textContent = `${Math.round(d.calories).toLocaleString('en-IN')} / ${t.calories.toLocaleString('en-IN')}`;
+      document.getElementById('legendStepsVal').textContent = `${(d.steps || 0).toLocaleString('en-IN')} / ${t.steps.toLocaleString('en-IN')}`;
+
+      const swCal = document.getElementById('swatchCal');
+      swCal.style.background = calStage.hex;
+      swCal.style.boxShadow = `0 0 8px ${calStage.hex}`;
+
+      const swSteps = document.getElementById('swatchSteps');
+      swSteps.style.background = stepStage.hex;
+      swSteps.style.boxShadow = `0 0 8px ${stepStage.hex}`;
+
+      const stageLbl = document.getElementById('stepStageLbl');
+      if (stageLbl) {
+        stageLbl.textContent = `${stepStage.label} (${Math.round(stepPctRaw * 100)}%)`;
+        stageLbl.style.color = stepStage.hex;
+      }
+
+      const pillCal = document.getElementById('pillCal');
+      const pillSteps = document.getElementById('pillSteps');
+      pillCal.style.borderColor = ringFocus === 'cal' ? calStage.hex : (calStage.over ? 'rgba(239,68,68,0.6)' : 'var(--border)');
+      pillCal.style.background = ringFocus === 'cal' ? (calStage.over ? 'rgba(239,68,68,0.16)' : 'rgba(16,185,129,0.14)') : 'rgba(30,41,59,0.85)';
+
+      pillSteps.style.borderColor = ringFocus === 'steps' ? stepStage.hex : 'var(--border)';
+      pillSteps.style.background = ringFocus === 'steps' ? 'rgba(56,189,248,0.12)' : 'rgba(30,41,59,0.85)';
+
+      // Center readout
+      const modeEl = document.getElementById('ringModeLbl');
+      const bigEl = document.getElementById('ringBigVal');
+      const subEl = document.getElementById('ringSubVal');
+      const hintEl = document.getElementById('ringHint');
+
+      if (ringFocus === 'cal') {
+        const rem = Math.round(t.calories - d.calories);
+        modeEl.textContent = calStage.over ? 'OVER PLANNED CALORIES' : 'CALORIES LEFT';
+        bigEl.textContent = calStage.over ? `+${Math.abs(rem).toLocaleString('en-IN')}` : rem.toLocaleString('en-IN');
+        bigEl.style.color = calStage.hex;
+        bigEl.style.fontSize = '28px';
+        subEl.textContent = `${Math.round(d.calories).toLocaleString('en-IN')} / ${t.calories.toLocaleString('en-IN')} kcal (${Math.round(calPctRaw * 100)}%)`;
+        hintEl.textContent = 'Tap inner ring for Steps';
+      } else if (ringFocus === 'steps') {
+        const remS = Math.max(0, t.steps - (d.steps || 0));
+        modeEl.textContent = stepPctRaw >= 1 ? 'STEPS TARGET HIT' : 'STEPS TAKEN';
+        bigEl.textContent = (d.steps || 0).toLocaleString('en-IN');
+        bigEl.style.color = stepStage.hex;
+        bigEl.style.fontSize = '28px';
+        subEl.textContent = remS > 0
+          ? `${remS.toLocaleString('en-IN')} to ${t.steps.toLocaleString('en-IN')} (${Math.round(stepPctRaw * 100)}%)`
+          : `Target reached (${Math.round(stepPctRaw * 100)}%)`;
+        hintEl.textContent = 'Tap center for Both';
+      } else {
+        modeEl.textContent = 'DAILY OVERVIEW';
+        bigEl.textContent = `${Math.round(calPctRaw * 100)}% • ${Math.round(stepPctRaw * 100)}%`;
+        bigEl.style.color = calStage.over ? '#EF4444' : '#F8FAFC';
+        bigEl.style.fontSize = '21px';
+        subEl.textContent = `Cal ${Math.round(d.calories)} • Steps ${(d.steps || 0).toLocaleString('en-IN')}`;
+        hintEl.textContent = 'Tap ring to inspect';
+      }
+    }
+
+    function quickAddSteps(delta) {
+      state.day.steps = Math.max(0, Math.round((state.day.steps || 0) + delta));
+      // Estimate ~33 kcal active energy per 1,000 steps if activeEnergy wasn't pulled from Apple Health yet
+      if (delta > 0) {
+        state.day.activeEnergy = Math.round((state.day.activeEnergy || 0) + Math.round(delta * 0.033));
+      }
+      persist();
+      renderAll();
+      scheduleAutoPush();
+      setRingFocus('steps');
+      toast(`Steps: ${state.day.steps.toLocaleString('en-IN')}`);
+    }
+
+    function promptStepsEdit() {
+      const val = prompt('Enter total steps today:', String(state.day.steps || 0));
+      if (val === null) return;
+      const n = Math.max(0, Math.round(Number(val) || 0));
+      state.day.steps = n;
+      persist();
+      renderAll();
+      scheduleAutoPush();
+      setRingFocus('steps');
+      toast(`Steps updated to ${n.toLocaleString('en-IN')}`);
+    }
+
+
+    // ==================== GROCERY & PRICE TRACKING ====================
+    let grocerySub = 'pantry';
+
+    function setGrocerySub(sub) {
+      grocerySub = sub;
+      ['pantry', 'buy', 'deals'].forEach((s, i) => {
+        const el = document.getElementById('gsub-' + s);
+        if (el) el.style.display = s === sub ? 'block' : 'none';
+        const btn = document.querySelectorAll('#grocerySubTabs button')[i];
+        if (btn) btn.classList.toggle('active', s === sub);
+      });
+      renderGrocery();
+    }
+
+    function renderGrocery() {
+      const pantry = state.pantry || [];
+      const purchases = state.purchases || [];
+
+      const pantryValue = pantry.reduce((acc, p) => acc + ((Number(p.qty) || 0) * (Number(p.unitPrice) || 0)), 0);
+      const lowItems = pantry.filter(p => (Number(p.qty) || 0) <= (Number(p.minQty) || 0));
+      const totalLoggedSpend = purchases.reduce((acc, o) => acc + (Number(o.price) || 0), 0);
+      const totalDisc = purchases.reduce((acc, o) => acc + (Number(o.discount) || 0), 0);
+
+      const pvEl = document.getElementById('kpiPantryVal');
+      if (pvEl) pvEl.textContent = '₹' + Math.round(pantryValue).toLocaleString('en-IN');
+      const msEl = document.getElementById('kpiMonthSpend');
+      if (msEl) msEl.textContent = '₹' + Math.round(totalLoggedSpend).toLocaleString('en-IN');
+      const lcEl = document.getElementById('kpiLowCount');
+      if (lcEl) {
+        lcEl.textContent = String(lowItems.length);
+        lcEl.style.color = lowItems.length > 0 ? 'var(--amber)' : 'var(--green)';
+      }
+
+      // Suggestions datalist
+      const dl = document.getElementById('pantrySuggestions');
+      if (dl) {
+        dl.innerHTML = pantry.map(p => `<option value="${escapeHtml(p.name)}"></option>`).join('');
+      }
+
+      // Auto Shopping List
+      const shopBody = document.getElementById('shoppingListBody');
+      if (shopBody) {
+        if (!lowItems.length) {
+          shopBody.innerHTML = `<div class="row-meta" style="color:var(--green)">All pantry staples are stocked above alert thresholds.</div>`;
+        } else {
+          shopBody.innerHTML = lowItems.map(p => `
+            <div class="row">
+              <div class="row-main">
+                <div class="row-title">${escapeHtml(p.name)} <span class="badge b-over">LOW</span></div>
+                <div class="row-meta">Left: ${Number(p.qty).toFixed(1)} ${escapeHtml(p.unit)} • Est. ₹${Math.round(p.unitPrice)} / pack (${escapeHtml(p.store || 'Store')})</div>
+              </div>
+              <button class="btn-add" onclick="prefillRestock('${p.id}')">Buy</button>
+            </div>`).join('');
+        }
+      }
+
+      // Live Pantry Stock
+      const pList = document.getElementById('pantryList');
+      if (pList) {
+        pList.innerHTML = pantry.map(p => {
+          const isLow = (Number(p.qty) || 0) <= (Number(p.minQty) || 0);
+          const val = Math.round((Number(p.qty) || 0) * (Number(p.unitPrice) || 0));
+          return `
+            <div class="row">
+              <div class="row-main">
+                <div class="row-title">${escapeHtml(p.name)} ${isLow ? '<span class="badge b-warn">LOW</span>' : ''}</div>
+                <div class="row-meta">₹${p.unitPrice}/pack • Stock value: ₹${val} • ${escapeHtml(p.store || '')}</div>
+              </div>
+              <div class="qty-ctrl">
+                <button class="qty-btn" onclick="adjustPantryQty('${p.id}', -0.5)">−</button>
+                <span class="qty-val">${Number(p.qty).toFixed(1)}</span>
+                <button class="qty-btn" onclick="adjustPantryQty('${p.id}', 1)">+</button>
+              </div>
+            </div>`;
+        }).join('');
+      }
+
+      // Best Protein Value (₹ per 10g Protein)
+      const valList = document.getElementById('proteinValueList');
+      if (valList) {
+        const ranked = pantry
+          .filter(p => Number(p.proteinPerPack) >= 10 && Number(p.unitPrice) > 0)
+          .map(p => ({ ...p, rsPer10g: (p.unitPrice / p.proteinPerPack) * 10 }))
+          .sort((a, b) => a.rsPer10g - b.rsPer10g);
+
+        valList.innerHTML = ranked.map((p, idx) => `
+          <div class="row">
+            <div class="row-main">
+              <div class="row-title">#${idx + 1} ${escapeHtml(p.name)}</div>
+              <div class="row-meta">₹${p.unitPrice} / pack • ${p.proteinPerPack}g protein per pack</div>
+            </div>
+            <span class="badge ${idx < 2 ? 'b-pass' : 'b-warn'}">₹${p.rsPer10g.toFixed(1)} / 10g P</span>
+          </div>`).join('');
+      }
+
+      // Purchase & Price History
+      const discBadge = document.getElementById('totalDiscountBadge');
+      if (discBadge) discBadge.textContent = `Saved: ₹${Math.round(totalDisc)} (M1: ₹188)`;
+
+      const phList = document.getElementById('purchaseHistoryList');
+      if (phList) {
+        if (!purchases.length) {
+          phList.innerHTML = `<div class="row-meta">No purchases logged yet.</div>`;
+        } else {
+          phList.innerHTML = purchases.map(o => `
+            <div class="row">
+              <div class="row-main">
+                <div class="row-title">${escapeHtml(o.item)}</div>
+                <div class="row-meta">${o.date} • ${escapeHtml(o.store)} • ${o.qty}x ${escapeHtml(o.unitSize || '')} ${o.discount > 0 ? '• Saved ₹' + o.discount : ''}</div>
+              </div>
+              <div style="text-align:right">
+                <strong style="color:#F8FAFC;font-size:13px">₹${Number(o.price).toFixed(0)}</strong>
+                <div class="row-meta">₹${Number(o.perPack || (o.price / (o.qty || 1))).toFixed(1)}/ea</div>
+              </div>
+            </div>`).join('');
+        }
+      }
+    }
+
+    function adjustPantryQty(id, delta) {
+      const p = (state.pantry || []).find(x => x.id === id);
+      if (!p) return;
+      p.qty = Math.max(0, +(Number(p.qty) + delta).toFixed(1));
+      persist();
+      renderGrocery();
+      toast(`${p.name}: ${p.qty} ${p.unit}`);
+    }
+
+    function prefillRestock(id) {
+      const p = (state.pantry || []).find(x => x.id === id);
+      if (!p) return;
+      setGrocerySub('buy');
+      document.getElementById('gpItem').value = p.name;
+      document.getElementById('gpQty').value = '1';
+      document.getElementById('gpPrice').value = String(p.unitPrice || '');
+      document.getElementById('gpPro').value = String(p.proteinPerPack || '');
+      document.getElementById('gpMin').value = String(p.minQty || 1);
+    }
+
+    function logGroceryPurchase() {
+      const item = document.getElementById('gpItem').value.trim();
+      const store = document.getElementById('gpStore').value;
+      const unitSize = document.getElementById('gpSize').value.trim();
+      const qty = Math.max(0.1, Number(document.getElementById('gpQty').value) || 1);
+      const price = Number(document.getElementById('gpPrice').value) || 0;
+      const discount = Number(document.getElementById('gpDisc').value) || 0;
+      const proPack = Number(document.getElementById('gpPro').value) || 0;
+      const minQty = Number(document.getElementById('gpMin').value) || 1;
+      const addSpend = document.getElementById('gpAddTodaySpend').checked;
+
+      if (!item || price <= 0) return toast('Enter item name and paid price (₹)');
+
+      const perPack = +(price / qty).toFixed(2);
+      const order = {
+        id: 'ord-' + Date.now(),
+        date: state.day.date,
+        item, store, qty, unitSize, price, discount, perPack
+      };
+
+      state.purchases = [order, ...(state.purchases || [])];
+
+      // Update existing pantry item or create a new one
+      const existing = (state.pantry || []).find(p => p.name.toLowerCase() === item.toLowerCase());
+      if (existing) {
+        existing.qty = +(Number(existing.qty) + qty).toFixed(1);
+        existing.unitPrice = perPack;
+        existing.store = store;
+        if (proPack > 0) existing.proteinPerPack = proPack;
+      } else {
+        state.pantry.unshift({
+          id: 'p-' + Date.now(),
+          name: item,
+          qty: +qty.toFixed(1),
+          unit: 'packs',
+          minQty,
+          unitPrice: perPack,
+          proteinPerPack: proPack,
+          store
+        });
+      }
+
+      if (addSpend) {
+        state.day.spend = +((Number(state.day.spend) || 0) + price).toFixed(2);
+        scheduleAutoPush();
+      }
+
+      persist();
+      renderAll();
+      pushPurchaseToSheet(order);
+
+      document.getElementById('gpItem').value = '';
+      document.getElementById('gpPrice').value = '';
+      document.getElementById('gpDisc').value = '0';
+      document.getElementById('gpAddTodaySpend').checked = false;
+      setGrocerySub('pantry');
+      toast(`Logged ${item} (₹${price})`);
+    }
+
+    async function pushPurchaseToSheet(order) {
+      const url = (state.scriptUrl || '').trim();
+      if (!url.startsWith('https://script.google.com/')) return;
+      try {
+        await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ action: 'logPurchase', purchase: order })
+        });
+      } catch {}
+    }
+
+    function copyShoppingList() {
+      const low = (state.pantry || []).filter(p => (Number(p.qty) || 0) <= (Number(p.minQty) || 0));
+      if (!low.length) return toast('No low-stock items right now');
+      const txt = 'Shopping List (Health Tracker):\n' + low.map(p => `- ${p.name} (est. ₹${Math.round(p.unitPrice)})`).join('\n');
+      navigator.clipboard?.writeText(txt)
+        .then(() => toast('Shopping list copied'))
+        .catch(() => toast('Copy unavailable'));
+    }
+
+    // ==================== AI NUTRITION & BUDGET COACH ====================
+    function saveGeminiKey() {
+      state.geminiKey = (document.getElementById('geminiKeyInput').value || '').trim();
+      persist();
+      renderCoachHeader();
+      toast(state.geminiKey ? 'Live Gemini AI Coach enabled' : 'Switched to Offline Smart Coach');
+    }
+
+    function renderCoachHeader() {
+      const hasKey = Boolean(state.geminiKey && state.geminiKey.startsWith('AIza'));
+      const tEl = document.getElementById('coachModeTitle');
+      const sEl = document.getElementById('coachModeSub');
+      if (tEl) tEl.textContent = hasKey ? '✨ Live Gemini AI Coach (Connected)' : '🤖 Smart Offline AI Coach';
+      if (sEl) sEl.textContent = hasKey
+        ? 'Live Gemini 2.5 Flash using your macros, steps, pantry & prices'
+        : '100% free offline engine reading live macros, gaps, Egg/Veg Day & pantry';
+      renderCoachMessages();
+    }
+
+    function renderCoachMessages() {
+      const box = document.getElementById('coachChat');
+      if (!box) return;
+      const msgs = state.coachMessages || [];
+      if (!msgs.length) {
+        const d = state.day;
+        const t = state.targets;
+        const remCal = Math.round(t.calories - d.calories);
+        const remPro = Math.max(0, +(t.protein - d.protein).toFixed(1));
+        box.innerHTML = `<div class="msg msg-ai">Ready for Day ${d.dayNum} (${d.dayType}).\n• Calories left: ${remCal} kcal\n• Protein needed: ${remPro} g\n• Steps: ${(d.steps || 0).toLocaleString('en-IN')} / ${t.steps.toLocaleString('en-IN')}\n\nTap a prompt above or ask me what to eat, how to close micro gaps, or what to buy next.</div>`;
+        return;
+      }
+      box.innerHTML = msgs.map(m => `<div class="msg ${m.role === 'user' ? 'msg-user' : 'msg-ai'}">${escapeHtml(m.text)}</div>`).join('');
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function clearCoachChat() {
+      state.coachMessages = [];
+      persist();
+      renderCoachMessages();
+    }
+
+    function sendCoachInput() {
+      const inp = document.getElementById('coachInput');
+      const q = (inp.value || '').trim();
+      if (!q) return;
+      inp.value = '';
+      askCoach(q);
+    }
+
+    async function askCoach(question) {
+      state.coachMessages = [...(state.coachMessages || []), { role: 'user', text: question }];
+      renderCoachMessages();
+
+      const btn = document.getElementById('coachSendBtn');
+      if (btn) btn.textContent = '...';
+
+      let reply = '';
+      const hasKey = Boolean(state.geminiKey && state.geminiKey.startsWith('AIza'));
+
+      if (hasKey) {
+        try {
+          reply = await callLiveGeminiCoach(question);
+        } catch (err) {
+          reply = buildOfflineCoachReply(question) + '\n\n(Live Gemini unreachable — answered using Offline Smart Coach.)';
+        }
+      } else {
+        reply = buildOfflineCoachReply(question);
+      }
+
+      state.coachMessages = [...state.coachMessages, { role: 'ai', text: reply }].slice(-20);
+      persist();
+      renderCoachMessages();
+      if (btn) btn.textContent = 'Ask';
+    }
+
+    async function callLiveGeminiCoach(question) {
+      const d = state.day;
+      const t = state.targets;
+      const lowPantry = (state.pantry || []).filter(p => p.qty <= p.minQty).map(p => `${p.name} (${p.qty} left)`).join(', ') || 'None';
+      const inStock = (state.pantry || []).filter(p => p.qty > 0).map(p => `${p.name}: ${p.qty} (${p.unitPrice} INR/pack)`).join('; ');
+      const nak = d.potassium > 0 ? ((d.sodium / 23) / (d.potassium / 39.1)).toFixed(2) : 'N/A';
+
+      const sysPrompt = `You are a concise, practical Indian nutrition, fitness, and grocery-budget coach for a 26yo male (175 cm, current ${d.weight || 83.86} kg, target 75 kg).
+Rules: No separate household cooking (pairs family roti/dal/rice/sabzi with zero-cook protein), no buttermilk, no egg yolk waste, NO eggs on Veg Days (Mon/Sat).
+Today (Day ${d.dayNum}, ${d.date}, ${d.dayType}):
+- Calories: ${d.calories}/${t.calories} kcal (Cap)
+- Protein: ${d.protein}/${t.protein} g (Min)
+- Fat: ${d.fat}/${t.fat} g (Cap), Carbs: ${d.carbs}/${t.carbs} g
+- Fiber: ${d.fiber}/${t.fiber} g, K: ${d.potassium}/${t.potassium} mg, Fe: ${d.iron}/${t.iron} mg, Na: ${d.sodium}/${t.sodium} mg (WHO Na:K=${nak}), Vit C: ${d.vitC}/${t.vitC} mg, B12: ${d.b12}/${t.b12} mcg
+- Steps: ${d.steps}/${t.steps}, Active Energy: ${d.activeEnergy} kcal, Sedentary TDEE: ${d.sedentaryTdee} kcal
+- Pantry In Stock: ${inStock}
+- Low Stock Alerts: ${lowPantry}
+Give specific, concrete, short bulleted advice with exact portions and ₹ costs where helpful. Keep under 160 words.`;
+
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(state.geminiKey)}`;
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ role: 'user', parts: [{ text: sysPrompt + '\n\nUser question: ' + question }] }]
+        })
+      });
+      if (!res.ok) throw new Error('API ' + res.status);
+      const data = await res.json();
+      const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (!text) throw new Error('Empty AI response');
+      return text.trim();
+    }
+
+    function buildOfflineCoachReply(question) {
+      const q = question.toLowerCase();
+      const d = state.day;
+      const t = state.targets;
+      const remCal = Math.round(t.calories - d.calories);
+      const remPro = Math.max(0, +(t.protein - d.protein).toFixed(1));
+      const remFat = +(t.fat - d.fat).toFixed(1);
+      const remNa = Math.round(t.sodium - d.sodium);
+      const isVeg = d.dayType === 'Veg Day';
+      const nak = d.potassium > 0 ? ((d.sodium / 23) / (d.potassium / 39.1)) : null;
+
+      // 1. Grocery & Budget intent
+      if (q.includes('grocery') || q.includes('budget') || q.includes('price') || q.includes('pantry') || q.includes('cheap') || q.includes('buy')) {
+        const low = (state.pantry || []).filter(p => p.qty <= p.minQty);
+        const ranked = (state.pantry || [])
+          .filter(p => p.proteinPerPack >= 10 && p.unitPrice > 0)
+          .map(p => ({ name: p.name, rs10: (p.unitPrice / p.proteinPerPack) * 10 }))
+          .sort((a, b) => a.rs10 - b.rs10)
+          .slice(0, 3);
+        const lowTxt = low.length ? low.map(x => `• ${x.name} (${x.qty} left, ~₹${Math.round(x.unitPrice)})`).join('\n') : '• All staples stocked!';
+        const rankTxt = ranked.map((r, i) => `${i + 1}. ${r.name}: ₹${r.rs10.toFixed(1)} per 10g protein`).join('\n');
+        return `🛒 Pantry & Budget Check:\nLow-stock alerts:\n${lowTxt}\n\nBest protein value right now:\n${rankTxt}\n\nToday's non-home spend: ₹${Math.round(d.spend || 0)} (Month 1 benchmark: ₹119–141/day).`;
+      }
+
+      // 2. Micronutrient gaps & Na:K
+      if (q.includes('micro') || q.includes('gap') || q.includes('potassium') || q.includes('iron') || q.includes('fiber') || q.includes('b12') || q.includes('ratio')) {
+        const fixes = [];
+        if (d.potassium < t.potassium) fixes.push(`• Potassium (${d.potassium}/${t.potassium} mg): Add 1 medium guava (+417 mg K, ₹15) or 1 bowl palak (+560 mg K).`);
+        if (d.iron < t.iron) fixes.push(`• Iron (${d.iron}/${t.iron} mg): 100g mixed sprouts + lemon (+3.8 mg Fe + Vit C boosts absorption).`);
+        if (d.fiber < t.fiber) fixes.push(`• Fiber (${d.fiber}/${t.fiber} g): Sprouts (+6.5 g) + guava (+5.4 g) + palak (+4.8 g).`);
+        if (d.vitC < t.vitC) fixes.push(`• Vitamin C (${d.vitC}/${t.vitC} mg): 1 guava (+228 mg) instantly clears 100%.`);
+        if (d.b12 < t.b12) fixes.push(isVeg
+          ? `• B12 (${d.b12}/${t.b12} mcg, Veg Day): Add 250ml Amul HP Milk (+1.1 mcg) or 100g Skyr (+0.5 mcg).`
+          : `• B12 (${d.b12}/${t.b12} mcg, Egg Day): 2–4 boiled eggs (+1.1 to 2.2 mcg).`);
+        const nakLine = nak !== null
+          ? `\nWHO Na:K Ratio: ${nak.toFixed(2)} (${nak > 1 ? 'HIGH — add potassium & keep sodium under ' + remNa + ' mg' : 'Healthy ≤ 1.0'}).`
+          : '';
+        return (fixes.length ? `🧪 Micronutrient Action Plan:\n${fixes.join('\n')}` : '🧪 All tracked micronutrients are on target today!') + nakLine;
+      }
+
+      // 3. Deficit & Steps audit
+      if (q.includes('deficit') || q.includes('audit') || q.includes('step') || q.includes('close')) {
+        const totalBurn = (d.sedentaryTdee || 2171) + (d.activeEnergy || 0);
+        const net = Math.round(d.calories - totalBurn);
+        const fatG = (net / 7.7).toFixed(1);
+        const stepsLeft = Math.max(0, t.steps - (d.steps || 0));
+        return `📉 Day ${d.dayNum} Deficit Audit:\n• Intake: ${Math.round(d.calories)} kcal | Burn: ${totalBurn} kcal\n• Net Balance: ${net} kcal (~${fatG} g est. fat change)\n• Steps: ${(d.steps || 0).toLocaleString('en-IN')} / ${t.steps.toLocaleString('en-IN')} (${stepsLeft > 0 ? stepsLeft.toLocaleString('en-IN') + ' steps left ≈ +' + Math.round(stepsLeft * 0.033) + ' kcal burn' : '10k target hit!'})\n• Caps: ${remCal < 0 ? 'Over calories by ' + Math.abs(remCal) + ' kcal' : remCal + ' kcal left'} | Fat ${remFat < 0 ? 'over by ' + Math.abs(remFat) + 'g' : remFat + 'g left'}.`;
+      }
+
+      // 4. Default: What to eat next?
+      const picks = [];
+      if (remCal <= 100) {
+        return `⚠️ Only ${remCal} kcal left before your ${t.calories} kcal cap. Keep the rest of the day to water, black coffee, or low-cal veggies (cucumber/guava if needed), and focus on hitting ${Math.max(0, t.steps - (d.steps || 0)).toLocaleString('en-IN')} remaining steps.`;
+      }
+      if (remPro >= 25) {
+        if (!isVeg && remFat >= 19 && remCal >= 280) {
+          picks.push('• 4 Boiled Eggs (280 kcal, 25.2g P, 19.2g F, 2.2 mcg B12)');
+        }
+        if (remFat >= 8 && remCal >= 190) {
+          picks.push('• 100g Milky Mist HP Paneer (190 kcal, 25g P, 8g F) — zero extra household cooking');
+        }
+        picks.push('• 100g Milky Mist Skyr (65 kcal, 11g P, 0.2g F) if fat headroom is tight');
+      }
+      if (remCal >= 420) {
+        picks.push('• Family meal pairing: 200g Daawat rice + 1 katori toor dal (~393 kcal, 15g P, 6.3g Fib) or 2 moong dal chillas (260 kcal, 16g P)');
+      }
+      if (d.potassium < t.potassium * 0.7 || d.fiber < t.fiber * 0.7) {
+        picks.push('• Micro booster: 1 medium guava (68 kcal, +417mg K, +228mg Vit C) + 100g mixed sprouts (115 kcal, +3.8mg Fe)');
+      }
+      return `🍽️ Best Next Meal Picks (${d.dayType}):\nHeadroom: ${remCal} kcal | ${remPro}g protein needed | ${remFat}g fat left\n\n${picks.join('\n')}`;
+    }
+
+    // Boot
+    renderAll();
+    if (state.scriptUrl && state.scriptUrl.startsWith('https://script.google.com/')) {
+      setSyncBadge('busy', 'Connecting...');
+      pullFromSheet(true);
+    }
+  </script>
+</body>
+</html>
